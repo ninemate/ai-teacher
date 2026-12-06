@@ -393,15 +393,26 @@
 
   // --- Setup --------------------------------------------------------------------
 
+  let failed = [];
+  $("ip-retry").addEventListener("click", () => {
+    $("ip-load-error").hidden = true;
+    failed.forEach((node) => { node.disabled = false; });
+    failed = [];
+    init();
+  });
+
   async function init() {
     try {
       config = await api("/interpreter/config");
     } catch {
       // Say so instead of hiding the section: an empty screen looks like a bug.
       const notice = $("ip-load-error");
-      notice.textContent = window.Teacher.t("state.error");
+      $("ip-load-error-text").textContent = window.Teacher.t("state.error");
+      $("ip-retry").textContent = window.Teacher.t("state.retry");
       notice.hidden = false;
-      document.querySelectorAll("#interpreter button, #interpreter input, #interpreter select").forEach((node) => { node.disabled = true; });
+      failed = [...document.querySelectorAll("#interpreter button, #interpreter input, #interpreter select")]
+        .filter((node) => node.id !== "ip-retry" && !node.disabled);
+      failed.forEach((node) => { node.disabled = true; });
       return;
     }
     try {

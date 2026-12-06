@@ -1,6 +1,6 @@
 .tutor-header, .tutor-session-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
 .tutor-header { padding-bottom: 1rem; border-bottom: 1px solid var(--border); }
-.tutor-header h2 { margin: 0; }
+.mode .tutor-header h2 { margin: 0; }
 #tutor-summary { color: var(--accent-strong); font-weight: bold; }
 .tutor details { padding: .4rem 0; border-bottom: 1px solid var(--border); }
 .tutor details[open] > summary { margin-bottom: .4rem; }

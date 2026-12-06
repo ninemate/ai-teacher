@@ -32,7 +32,6 @@ HU: dict[str, str] = {
     "activity.interpreter.busy": "Tolmács: fordítás folyamatban",
     "file.choose": "Fájl kiválasztása",
     "file.none": "Nincs fájl kiválasztva",
-    "state.loading": "Betöltés…",
     "state.error": "Nem sikerült betölteni. Próbáld újra később.",
     "state.retry": "Újra",
     "mode.chat.title": "Beszélgetés",

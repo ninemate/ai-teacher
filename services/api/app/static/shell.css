@@ -119,7 +119,7 @@ body[data-view="home"] .modebar { display: none; }
 .mode .item-meta { margin: 2px 0 8px; color: var(--muted); font-size: 0.9rem; }
 .mode .item-error { margin: 6px 0 8px; color: #9b2c1f; font-size: 0.92rem; }
 .mode .item-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 8px; }
-.mode .items .empty { color: var(--muted); }
+.mode .empty { color: var(--muted); }
 .mode .exports { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 12px 0; }
 .mode .exports a {
   display: flex; align-items: center; justify-content: center; min-height: var(--tap); padding: 10px 14px; border-radius: 14px;
@@ -131,10 +131,6 @@ body[data-view="home"] .modebar { display: none; }
 .file-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 16px; }
 .file-pick button { width: auto; flex: none; }
 .file-pick-name { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; color: var(--muted); }
-
-/* Busy / empty / error placeholders written by the section scripts. */
-.mode .state-note { margin: 8px 0; color: var(--muted); }
-.mode .state-note.error { color: #9b2c1f; }
 
 /* Collapsible blocks: the same chevron on every <summary>. */
 .mode details > summary { list-style: none; justify-content: space-between; gap: 8px; }

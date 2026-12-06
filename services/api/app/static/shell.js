@@ -104,6 +104,11 @@
       button.type = "button";
       button.className = "secondary";
       button.textContent = t("file.choose");
+      // Name the button after the field ("Felvétel: Fájl kiválasztása") and leave the 1px native input out of the tree.
+      const label = input.labels && input.labels[0];
+      const fieldName = label ? [...label.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).join(" ").trim() : "";
+      if (fieldName) button.setAttribute("aria-label", `${fieldName}: ${t("file.choose")}`);
+      input.setAttribute("aria-hidden", "true");
       const name = document.createElement("span");
       name.className = "file-pick-name";
       wrap.append(button, name);
@@ -130,6 +135,7 @@
   window.Teacher = {
     t,
     activity: {
+      has(key) { return activities.has(key); },
       set(key, entry) {
         const before = activities.get(key);
         if (!entry) activities.delete(key);

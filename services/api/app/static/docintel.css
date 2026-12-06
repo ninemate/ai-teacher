@@ -1,5 +1,4 @@
 /* Document Intelligence panel: background jobs and their source-attributed results. Mobile first. */
-.docintel h3 { margin: 20px 0 8px; }
 .docintel fieldset { margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 14px; }
 .docintel legend { font-weight: 600; padding: 0 6px; }
 .docintel label.check { display: flex; gap: 10px; align-items: center; width: auto; margin: 0; padding: 6px 0; font-weight: 400; }

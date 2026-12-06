@@ -167,6 +167,8 @@
       jobs = await api("/meetings/jobs");
     } catch (error) {
       setStatus(error.message, true);
+      // Keep polling while a job was last seen running, so the activity bar cannot stay stuck.
+      if (window.Teacher.activity.has("meetings")) timer = setTimeout(refreshJobs, POLL_MS * 2);
       return;
     }
     jobsEl.replaceChildren(...(jobs.length ? jobs.map(renderJob) : [el("li", { class: "empty" }, "Még nincs felvétel.")]));

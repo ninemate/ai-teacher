@@ -6,14 +6,25 @@
 ``demo``, so both roles can be walked through.
 """
 import os, sys, tempfile, types
-args = [a for a in sys.argv[1:] if not a.startswith("--")]
-PORT = int(args[0]) if args else 8765
-ROLE = sys.argv[sys.argv.index("--role") + 1] if "--role" in sys.argv else "open"
+def _parse(argv):
+    port, role, rest = 8765, "open", list(argv)
+    while rest:
+        arg = rest.pop(0)
+        if arg == "--role" or arg.startswith("--role="):
+            role = arg.partition("=")[2] if "=" in arg else (rest.pop(0) if rest else "")
+        elif arg.isdigit():
+            port = int(arg)
+        else:
+            sys.exit(f"unknown argument {arg!r}; usage: ui_demo_server.py [port] [--role open|admin|user]")
+    if role not in ("open", "admin", "user"):
+        sys.exit(f"--role must be open, admin or user, not {role!r}")
+    return port, role
+PORT, ROLE = _parse(sys.argv[1:])
 d = tempfile.mkdtemp(prefix="ui-demo-")
 os.environ.update({"METADATA_DB_URL": f"sqlite:///{d}/t.db", "INGEST_CONFIG_PATH": f"{d}/n.yml", "TEACHER_AUTH_DISABLED": "true" if ROLE == "open" else "false",
   "TEACHER_AUTH_USERS": "", "TEACHER_AUTH_USERS_FILE": "", "TEACHER_INGEST_TOKEN": "x",
   "TEACHER_PROMPT_PATH": os.path.abspath("config/prompts/teacher_hu.md"),
-  "INTERPRETER_CONFIG_PATH": os.path.abspath("config/models/interpreter.json"),  # Tolmács modes; speech and translation stay unavailable
+  "INTERPRETER_CONFIG_PATH": os.environ.get("INTERPRETER_CONFIG_PATH") or os.path.abspath("config/models/interpreter.json"),  # Tolmács modes; speech and translation stay unavailable
   "LISTEN_CACHE_DIR": f"{d}/listen", "VOICE_BASE_URL": ""})
 sys.path[:0] = [os.path.abspath("services/common"), os.path.abspath("services/api/app")]
 def stub(n, **a):

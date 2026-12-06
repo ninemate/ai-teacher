@@ -1,5 +1,4 @@
 /* Meetingek panel: uploads, background jobs, grounded notes and a searchable transcript. */
-.meetings h3 { margin: 20px 0 8px; }
 .meetings h4 { margin: 18px 0 6px; }
 .meetings .consent { margin: 12px 0 16px; padding: 10px 14px; border-left: 4px solid #d69e2e; border-radius: 10px; background: #fef6e4; color: #744210; }
 .meetings .mt-result { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
