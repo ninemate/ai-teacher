@@ -934,7 +934,7 @@ def _workspace_ids_for_user(username: str) -> set[str]:
 # Listening to library documents (/listen/...): text rebuilt from the stored chunks, audio made per segment on demand.
 app.include_router(
     build_listen_router(
-        fetch_chunks=lambda source_path: scroll_document(source_path),
+        fetch_chunks=lambda source_path, workspace_id: scroll_document(source_path, {workspace_id}),
         speak=lambda text, voice: _voice_request(
             "POST",
             "/voice/speak",

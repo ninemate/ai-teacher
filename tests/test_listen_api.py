@@ -62,9 +62,18 @@ def world(api_main, monkeypatch, tmp_path):
         synthesized.append(text)
         return type("R", (), {"content": b"MP3:" + text.encode()})()
 
-    monkeypatch.setattr(api_main, "scroll_document", lambda source_path: chunks_for(source_path))
+    # Like Qdrant: chunks carry a workspace, and a read for other workspaces finds none.
+    stored = {path: ids["workspace"]}
+
+    def scroll_document(source_path, workspace_ids=None):
+        if workspace_ids is not None and stored.get(source_path) not in workspace_ids:
+            return []
+        return chunks_for(source_path)
+
+    monkeypatch.setattr(api_main, "scroll_document", scroll_document)
     monkeypatch.setattr(api_main, "_voice_request", fake_voice)
-    world = {**ids, "path": path, "synthesized": synthesized, "cache": api_main.listen_cache, "api_main": api_main}
+    world = {**ids, "path": path, "synthesized": synthesized, "cache": api_main.listen_cache, "api_main": api_main,
+             "stored": stored}
     world["apa"] = login(api_main, "apa")
     world["anya"] = login(api_main, "anya")
     return world
@@ -254,3 +263,14 @@ def test_background_sweep_removes_audio_without_a_request(world, ingestion_main)
         thread.join(timeout=5)
     assert not thread.is_alive()
     assert not list(world["cache"].root.rglob("*.mp3"))
+
+
+def test_text_is_read_only_from_the_authorised_workspace(world):
+    """While a document moves to another workspace, the vector store may already hold the new workspace's chunks
+    under the same path before SQLite is updated: those must not be served to a reader of the old workspace."""
+    client, _ = world["apa"]
+    world["stored"][world["path"]] = "kb:someone-else"
+    assert client.get(f"/listen/{world['doc']}").status_code == 409
+    assert client.get(f"/listen/{world['doc']}/sections/0").status_code == 409
+    assert client.get(f"/listen/{world['doc']}/audio/0/0").status_code == 409
+    assert world["synthesized"] == []
