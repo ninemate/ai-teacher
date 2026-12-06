@@ -18,6 +18,12 @@ from voice_settings import VoiceSettings
 logger = logging.getLogger("uvicorn")
 
 ModelFactory = Callable[[str, str, str, int], Any]
+# decoder(path, max_seconds) -> what the model transcribes (16 kHz mono float32 samples for faster-whisper)
+Decoder = Callable[[Path, float], Any]
+
+SAMPLE_RATE = 16000
+# Wall-clock budget for decoding one upload. A recording within the length limit decodes in well under a second.
+DECODE_TIMEOUT_SECONDS = 30.0
 
 
 class AudioTooLong(ValueError):
@@ -54,6 +60,51 @@ class Transcript:
     acoustics: dict | None = None
 
 
+def decode_bounded(audio_path: Path, max_seconds: float, timeout: float = DECODE_TIMEOUT_SECONDS) -> Any:
+    """Decode the first audio stream to 16 kHz mono, refusing it once it runs past ``max_seconds``.
+
+    faster-whisper would decode the whole file into memory before its duration is known: a long, highly compressed
+    recording within the byte cap could take gigabytes and hold the model lock. Here decoding stops as soon as the
+    limit is passed (so memory stays within ``max_seconds`` of samples) or the time budget is spent, before the model
+    lock is taken. The container's own duration header is not trusted.
+    """
+    import av
+    import numpy as np
+
+    limit = int((max_seconds + 1) * SAMPLE_RATE)  # a second of slack for codec padding
+    deadline = time.monotonic() + timeout
+    resampler = av.AudioResampler(format="s16", layout="mono", rate=SAMPLE_RATE)
+    chunks: list[Any] = []
+    total = 0
+
+    def keep(frames) -> None:
+        nonlocal total
+        for frame in frames:
+            samples = frame.to_ndarray().reshape(-1)
+            total += samples.shape[0]
+            if total > limit:
+                raise AudioTooLong(f">{max_seconds:.0f}s")
+            chunks.append(samples)
+
+    try:
+        with av.open(str(audio_path), mode="r", options={"protocol_whitelist": "file"}) as container:
+            if not container.streams.audio:
+                raise AudioUnreadable("no audio stream")
+            stream = container.streams.audio[0]
+            for frame in container.decode(stream):
+                keep(resampler.resample(frame))
+                if time.monotonic() > deadline:
+                    raise AudioUnreadable("decoding took too long")
+            keep(resampler.resample(None))
+    except (AudioTooLong, AudioUnreadable):
+        raise
+    except (av.FFmpegError, ValueError, OSError, IndexError) as exc:
+        raise AudioUnreadable(str(exc)) from exc
+    if not total:
+        raise AudioUnreadable("no audio samples")
+    return np.concatenate(chunks).astype(np.float32) / 32768.0
+
+
 def _whisper_model(model_name: str, device: str, compute_type: str, cpu_threads: int) -> Any:
     from faster_whisper import WhisperModel
 
@@ -75,8 +126,10 @@ class Transcriber:
         settings: VoiceSettings,
         model_factory: ModelFactory = _whisper_model,
         cuda_available: Callable[[], bool] = _cuda_available,
+        decoder: Decoder = decode_bounded,
     ) -> None:
         self.settings = settings
+        self._decode = decoder
         self._model_factory = model_factory
         self._cuda_available = cuda_available
         self._model: Any = None
@@ -132,14 +185,18 @@ class Transcriber:
         measure: bool = False,
         words: bool = False,
     ) -> Transcript:
-        """``language`` None lets the model detect it; the detected language is returned either way."""
+        """``language`` None lets the model detect it; the detected language is returned either way.
+
+        The upload is decoded (bounded by ``stt_max_seconds``) before the model lock is taken, so an overlong or
+        undecodable recording is refused without reaching the model or blocking other transcriptions."""
+        started = time.perf_counter()
+        audio = self._decode(audio_path, self.settings.stt_max_seconds)
         with self._lock:
             if self._model is None:
                 self._load()
-            started = time.perf_counter()
             try:
                 segments, info = self._model.transcribe(
-                    str(audio_path),
+                    audio,
                     language=language,
                     word_timestamps=measure or words,
                     task="transcribe",
