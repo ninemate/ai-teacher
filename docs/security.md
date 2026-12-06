@@ -110,9 +110,28 @@ An attempt is counted before its password is checked, in the same step as the li
 Notes:
 
 - The counter lives in the API process's memory. The API runs as a single process; a restart clears the counters.
-- Behind the compose proxy the API takes the client's address from `X-Forwarded-For` (uvicorn's `FORWARDED_ALLOW_IPS`, set for the `api` service in compose). That is safe only because the API is reachable on the private network alone and the proxy replaces any `X-Forwarded-For` a client sends (Caddy does unless `trusted_proxies` is configured). The per-address limit and the audit log's source address are therefore the real client's, not the proxy's, so one person's typos no longer lock out everyone behind the proxy. If you put the API behind a different proxy, make sure it overwrites the header too.
+- The limit and the audit log use the client's own address, not the proxy's, so one person's typos do not lock out everyone behind the proxy. See [Client Addresses](#client-addresses) for which hops are trusted to say who the client is.
 - An attacker who can reach the login page can lock a user out for a window. The VPN keeps that population small.
 - Unknown usernames cost the same password-hash check as wrong passwords, so response time does not reveal which usernames exist.
+
+### Client Addresses
+
+Each hop believes `X-Forwarded-For` only from the hop directly in front of it, and only when it is configured to:
+
+```mermaid
+flowchart LR
+    B[Browser] -->|any X-Forwarded-For is dropped| H["Host proxy (optional, Ansible)"]
+    H -->|X-Forwarded-For: client| P[Compose proxy]
+    B -->|any X-Forwarded-For is dropped| P
+    P -->|"X-Forwarded-For: client (exactly one)"| A[API]
+    O[Other services on the private network] -.->|header ignored, own address used| A
+```
+
+- **API:** reads `X-Forwarded-For` only from peers in `TEACHER_TRUSTED_PROXIES` (host names, addresses or networks). Compose sets it to `proxy`, which the API resolves to the compose proxy's address (looked up again when the proxy restarts). A request from any other peer, such as the ingestion or voice service, is taken at that peer's own address whatever header it sends. Unset, the API trusts no one.
+- **Compose proxy:** believes an incoming `X-Forwarded-For` only from `TEACHER_PROXY_TRUSTED_UPSTREAMS` (default: only itself, which means no one in front), reads it from the right (`trusted_proxies_strict`), and sends the API exactly one address, the client it worked out.
+- **Host proxy:** the optional host-level Caddy from the Ansible deploy (`teacher_enable_reverse_proxy`) trusts nobody in front of it, so it replaces whatever a client sent. The deploy sets `TEACHER_PROXY_TRUSTED_UPSTREAMS` to the one address the host proxy reaches the compose proxy from, the edge network's gateway, and recreates the compose proxy when that changes. In that setup `teacher_proxy_host` must equal `teacher_caddy_domain`; the deploy checks it.
+
+If you put another proxy in front of the compose proxy, add its address to `TEACHER_PROXY_TRUSTED_UPSTREAMS` and make sure it overwrites `X-Forwarded-For` rather than passing a client's value on.
 
 ### Response Headers
 
@@ -139,7 +158,7 @@ Document text and photo text go into model prompts, so a document can contain in
 
 ## Containers
 
-Every compose service runs with `no-new-privileges` and `cap_drop: [ALL]`. The services that write data folders keep only `CHOWN`, `DAC_OVERRIDE` and `FOWNER`, because those folders may belong to another host account; the proxy keeps `NET_BIND_SERVICE` for ports 80/443 and `DAC_OVERRIDE` for certificate files. `tests/test_compose_hardening.py` checks every compose file. The processes still run as root inside their containers; moving them to an unprivileged user needs the existing data folders re-owned on each host, so it is a separate, planned step. HSTS belongs on the HTTPS terminator; the compose proxy sends it (off by default until real certs are used, see [https.md](https.md)) and so does the Ansible Caddy template.
+Every compose service runs with `no-new-privileges` and `cap_drop: [ALL]`. The services that write data folders keep only `CHOWN`, `DAC_OVERRIDE` and `FOWNER`, because those folders may belong to another host account; the proxy keeps `NET_BIND_SERVICE` for ports 80/443 and `DAC_OVERRIDE` for certificate files. `tests/test_compose_hardening.py` checks every compose file, and the container e2e job in CI starts the api, ingestion, Qdrant, Ollama and proxy containers with these settings on every pull request. Not covered by that job, so check them before you rely on them: the voice overlay (run the CI workflow by hand with the voice round trip, or `bash scripts/e2e.sh --voice`), and the NVIDIA overlays, including the second Ollama instance, which need a GPU host (start them and run one transcription or chat there). The processes still run as root inside their containers; moving them to an unprivileged user needs the existing data folders re-owned on each host, so it is a separate, planned step. HSTS belongs on the HTTPS terminator; the compose proxy sends it (off by default until real certs are used, see [https.md](https.md)) and so does the Ansible Caddy template.
 
 ## Ingestion Service
 
@@ -236,4 +255,4 @@ Authenticated administrators can inspect the audit log and revoke sessions in th
 
 Recorded events: `login.success`, `login.failure` (the username only when it is a configured account, since a mistyped username can be a password), `login.throttled` (attempts refused by the login rate limit, recorded at most once a minute per address so unauthenticated clients cannot grow the log), `logout`, `session.expired`, `session.revoked`, `workspace.create`, `workspace.share`, `workspace.unshare`, `document.delete`, `document.exclude`, `document.restore`, and administrative actions under `admin.` (`admin.session_revoke`, `admin.exclusion_restore`, `admin.reindex`, `admin.audit_export`, `admin.denied` for a refused admin request, and `admin.workspace_override` when an administrator changes a workspace they can reach only through the admin role). Targets are opaque identifiers: `<workspace>:<grantee>:<permission>` for shares, `<workspace>:excl:<id>` for exclusions and their restores (so a restore matches the exclusion it undoes), `<workspace>:doc:<id>` for deleted documents. Backup and restore run as host scripts, outside the API, so they are not in this log.
 
-Security events record the actor, event, opaque target identifier, time and directly connected peer IP. Forwarded IP headers are not trusted, so a reverse proxy may appear as the source. Passwords, session cookies, CSRF tokens and document contents are not recorded. Audit data can still reveal account activity and should receive the same access and backup protection as the metadata database. The log is append-only through the application except for retention pruning; a database administrator can alter it, so it is not tamper-proof.
+Security events record the actor, event, opaque target identifier, time and the client's address: the directly connected peer, or, when that peer is the compose proxy, the client address it forwarded (see [Client Addresses](#client-addresses)). Passwords, session cookies, CSRF tokens and document contents are not recorded. Audit data can still reveal account activity and should receive the same access and backup protection as the metadata database. The log is append-only through the application except for retention pruning; a database administrator can alter it, so it is not tamper-proof.

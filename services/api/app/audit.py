@@ -5,8 +5,11 @@ an opaque target). Never pass passwords, tokens, cookies, titles, paths of priva
 content here. Retention pruning is the only deletion path.
 """
 
+import ipaddress
+import socket
 import threading
 import time
+from collections.abc import Callable
 
 from sqlalchemy import delete
 from teacher_common.config import get_settings
@@ -56,6 +59,72 @@ def first_in_window(key: str, seconds: int = 60) -> bool:
         return True
 
 
+class TrustedProxies:
+    """Peers whose ``X-Forwarded-For`` is believed: host names (resolved and cached), addresses or networks.
+
+    Only the compose proxy is listed (``TEACHER_TRUSTED_PROXIES=proxy``): any other peer on the private network,
+    such as the ingestion or voice service, is taken at its own address whatever header it sends.
+    """
+
+    def __init__(self, spec: str, resolve: Callable[[str], set[str]] | None = None,
+                 ttl: float = 60.0, retry: float = 5.0) -> None:
+        self.networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = []
+        self.hosts: list[str] = []
+        for item in (part.strip() for part in spec.replace(";", ",").split(",")):
+            if not item:
+                continue
+            try:
+                self.networks.append(ipaddress.ip_network(item, strict=False))
+            except ValueError:
+                self.hosts.append(item)
+        self._resolve = resolve or _resolve
+        self._ttl, self._retry = ttl, retry
+        self._resolved: set[str] = set()
+        self._resolved_at = float("-inf")
+        self._lock = threading.Lock()
+
+    def _host_addresses(self, refresh: bool) -> set[str]:
+        now = time.monotonic()
+        with self._lock:
+            age = now - self._resolved_at
+            if age >= self._ttl or (refresh and age >= self._retry):
+                addresses: set[str] = set()
+                for host in self.hosts:
+                    addresses |= self._resolve(host)
+                self._resolved, self._resolved_at = addresses, now
+            return self._resolved
+
+    def __contains__(self, address: str) -> bool:
+        try:
+            ip = ipaddress.ip_address(address)
+        except ValueError:
+            return False
+        if any(ip in network for network in self.networks):
+            return True
+        if not self.hosts:
+            return False
+        # A proxy that restarted may have a new address: look again (at most every few seconds) before refusing.
+        return address in self._host_addresses(False) or address in self._host_addresses(True)
+
+
+def _resolve(host: str) -> set[str]:
+    try:
+        return {str(info[4][0]) for info in socket.getaddrinfo(host, None)}
+    except OSError:  # not running (no proxy overlay): nobody is trusted
+        return set()
+
+
+trusted_proxies = TrustedProxies(get_settings().teacher_trusted_proxies)
+
+
 def client_ip(request) -> str | None:
-    """The directly connected peer; forwarded headers are not trusted."""
-    return request.client.host[:64] if request.client else None
+    """The client's address: the directly connected peer, or, when that peer is a trusted proxy, the address it
+    forwarded. The proxy sends exactly one (it replaces what a client sent); the last entry is the one it set."""
+    peer = request.client.host if request.client else None
+    if peer and peer in trusted_proxies:
+        forwarded = request.headers.get("x-forwarded-for", "").split(",")[-1].strip()
+        try:
+            return str(ipaddress.ip_address(forwarded))
+        except ValueError:
+            pass
+    return peer[:64] if peer else None

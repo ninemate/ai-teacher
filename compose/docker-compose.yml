@@ -67,9 +67,9 @@ services:
         condition: service_healthy
     environment:
       APP_ROLE: api
-      # Trust X-Forwarded-For from the peer: the API is reachable only on the private network, through the
-      # proxy, which replaces any client-sent value. Login rate limits and the audit log then see the real client.
-      FORWARDED_ALLOW_IPS: "*"
+      # Only the compose proxy may name the client in X-Forwarded-For (login rate limits, audit log); any other
+      # peer on the private network is taken at its own address.
+      TEACHER_TRUSTED_PROXIES: proxy
       LIBRARY_PATH: /library
       METADATA_DB_URL: sqlite:////data/metadata/teacher.db
       QDRANT_URL: ${QDRANT_URL}

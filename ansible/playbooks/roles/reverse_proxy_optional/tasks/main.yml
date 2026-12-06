@@ -1,3 +1,12 @@
+- name: Check that the compose proxy answers for this domain
+  # The host proxy forwards the browser's Host and server name; the compose proxy only serves teacher_proxy_host.
+  ansible.builtin.assert:
+    that:
+      - teacher_proxy_host == teacher_caddy_domain
+    fail_msg: >-
+      With teacher_enable_reverse_proxy, set teacher_proxy_host to teacher_caddy_domain
+      ({{ teacher_caddy_domain }}); the compose proxy behind the host proxy only answers for that name.
+
 - name: Install Caddy
   ansible.builtin.apt:
     update_cache: true

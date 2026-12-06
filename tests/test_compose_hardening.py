@@ -31,12 +31,16 @@ def test_every_service_drops_capabilities_and_privilege_gain():
     assert "NET_BIND_SERVICE" in proxy["cap_add"]
 
 
-def test_api_sees_the_real_client_only_behind_the_proxy():
-    """The API trusts X-Forwarded-For (login rate limits, audit log), so it must only be reachable via the proxy,
-    and the proxy must overwrite any value a client sends (Caddy does unless `trusted_proxies` is set)."""
+def test_api_believes_forwarded_addresses_from_the_proxy_only():
+    """The API trusts X-Forwarded-For from the compose proxy alone (not every peer on the private network), and the
+    proxy sends one address it worked out itself, trusting only upstreams that are configured for it."""
     base = yaml.safe_load((COMPOSE / "docker-compose.yml").read_text())["services"]["api"]
-    assert base["environment"]["FORWARDED_ALLOW_IPS"] == "*"
+    assert base["environment"]["TEACHER_TRUSTED_PROXIES"] == "proxy"
+    assert "FORWARDED_ALLOW_IPS" not in base["environment"], "uvicorn must not trust every peer"
     assert base["networks"] == ["private"] and "ports" not in base
+    proxy = yaml.safe_load((COMPOSE / "docker-compose.proxy.yml").read_text())["services"]["proxy"]
+    assert proxy["environment"]["TEACHER_PROXY_TRUSTED_UPSTREAMS"] == "${TEACHER_PROXY_TRUSTED_UPSTREAMS:-127.0.0.1/32}"
     caddyfile = (COMPOSE / "proxy" / "Caddyfile").read_text()
-    assert "trusted_proxies" not in caddyfile
-    assert "reverse_proxy api:8000" in caddyfile
+    assert "trusted_proxies static {$TEACHER_PROXY_TRUSTED_UPSTREAMS:127.0.0.1/32}" in caddyfile
+    assert "trusted_proxies_strict" in caddyfile
+    assert "header_up X-Forwarded-For {client_ip}" in caddyfile

@@ -293,7 +293,7 @@ def login(
         return _render_login(request, next_path, "Az űrlap lejárt. Kérlek, próbáld újra.", status_code=400)
 
     username = username.strip()
-    client_key = f"ip:{request.client.host if request.client else 'unknown'}"
+    client_key = f"ip:{audit.client_ip(request) or 'unknown'}"
     limit_keys = [client_key] + ([f"user:{username}"] if username in auth_users else [])
     retry_after = login_limiter.acquire(limit_keys)
     if retry_after:

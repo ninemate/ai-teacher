@@ -2,11 +2,15 @@
 # set in compose/docker-compose.proxy.yml (defaults come from .env).
 {
 	# Plain HTTP is handled explicitly below so the redirect can carry the host port.
-	# Caddy trusts no upstream proxy by default, so it overwrites any client-sent X-Forwarded-*
-	# and the API can rely on X-Forwarded-Proto.
 	auto_https disable_redirects
 	servers {
 		protocols h1 h2
+		# Only these upstreams may name the client in X-Forwarded-For (a host-level proxy in front of this one).
+		# Anyone else's X-Forwarded-* is overwritten, so the API can rely on X-Forwarded-Proto and the client
+		# address below. Strict: the address is read from the right, skipping trusted hops, so a value a client
+		# put in front of a trusted proxy's entry is never taken.
+		trusted_proxies static {$TEACHER_PROXY_TRUSTED_UPSTREAMS:127.0.0.1/32}
+		trusted_proxies_strict
 	}
 }
 
@@ -42,6 +46,9 @@ https://{$TEACHER_PROXY_HOST:localhost} {
 	# Host is passed through unchanged (the API's Origin check compares Origin with Host);
 	# X-Forwarded-Proto/For/Host are added by reverse_proxy.
 	reverse_proxy api:8000 {
+		# Exactly one address for the API: the client, as worked out above. The API trusts this header from the
+		# proxy only (TEACHER_TRUSTED_PROXIES) and uses it for login rate limits and the audit log.
+		header_up X-Forwarded-For {client_ip}
 		health_uri /health
 		health_interval 30s
 	}

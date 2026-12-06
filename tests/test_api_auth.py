@@ -349,3 +349,67 @@ def test_chat_and_task_requests_are_bounded(client):
         assert client.post("/chat", json=payload, headers=headers).status_code == 422
     for path in ("/quiz", "/summary", "/flashcards"):
         assert client.post(path, json={"topic": "x" * 4001}, headers=headers).status_code == 422
+
+
+def _client_at(api_main, peer: str, forwarded: str | None = None) -> TestClient:
+    headers = {"X-Forwarded-For": forwarded} if forwarded else {}
+    return TestClient(api_main.app, follow_redirects=False, client=(peer, 50000), headers=headers)
+
+
+def test_forwarded_client_address_is_believed_only_from_the_proxy(api_main, client, monkeypatch):
+    """Behind the compose proxy each client has its own login limit; any other peer cannot pick its address."""
+    import audit
+
+    monkeypatch.setattr(audit, "trusted_proxies", audit.TrustedProxies("proxy", resolve=lambda host: {"10.0.0.5"}))
+    limit = api_main.settings.teacher_login_max_attempts
+    typo = _client_at(api_main, "10.0.0.5", "192.0.2.10")
+    for _ in range(limit):
+        assert login(typo, username="apa", password="rossz-jelszo").status_code == 401
+    assert login(typo, username="apa", password="rossz-jelszo").status_code == 429
+    api_main.login_limiter.reset("user:apa")  # the per-account limit is a separate, intended lock
+    # Another person behind the same proxy is not locked out by someone else's typos.
+    assert login(_client_at(api_main, "10.0.0.5", "192.0.2.20"), username="anya").status_code == 303
+
+    # The ingestion or voice service (or anything else on the network) is taken at its own address,
+    # so inventing a new X-Forwarded-For per guess does not escape the limit.
+    api_main.login_limiter.reset()
+    for attempt in range(limit):
+        guesser = _client_at(api_main, "10.0.0.9", f"198.51.100.{attempt}")
+        assert login(guesser, username="anya", password="rossz-jelszo").status_code == 401
+    assert login(_client_at(api_main, "10.0.0.9", "198.51.100.200"), username="apa").status_code == 429
+    api_main.login_limiter.reset()
+
+
+def test_trusted_proxies_resolve_names_and_follow_a_restarted_proxy():
+    import audit
+
+    answers = [{"10.0.0.5"}, {"10.0.0.7"}]
+    lookups = []
+
+    def resolve(host):
+        lookups.append(host)
+        return answers[min(len(lookups), len(answers)) - 1]
+
+    trusted = audit.TrustedProxies("proxy, 192.168.50.0/24", resolve=resolve, ttl=60, retry=0)
+    assert "10.0.0.5" in trusted and "192.168.50.7" in trusted
+    assert "10.0.0.9" not in trusted and "not-an-address" not in trusted
+    assert "10.0.0.7" in trusted, "a proxy that came back with a new address is looked up again"
+    assert "10.0.0.5" not in trusted, "and its old address is no longer trusted"
+    assert "10.0.0.5" not in audit.TrustedProxies("", resolve=resolve)
+
+
+def test_client_ip_reads_the_forwarded_address_only_from_a_trusted_peer(monkeypatch):
+    import audit
+
+    monkeypatch.setattr(audit, "trusted_proxies", audit.TrustedProxies("10.0.0.5"))
+
+    def request(peer, forwarded=None):
+        headers = {"x-forwarded-for": forwarded} if forwarded is not None else {}
+        return SimpleNamespace(client=SimpleNamespace(host=peer), headers=headers)
+
+    assert audit.client_ip(request("10.0.0.5", "192.0.2.10")) == "192.0.2.10"
+    assert audit.client_ip(request("10.0.0.5", "6.6.6.6, 192.0.2.10")) == "192.0.2.10", "the proxy's own entry"
+    assert audit.client_ip(request("10.0.0.5", "garbage")) == "10.0.0.5"
+    assert audit.client_ip(request("10.0.0.5")) == "10.0.0.5"
+    assert audit.client_ip(request("10.0.0.9", "192.0.2.10")) == "10.0.0.9"
+    assert audit.client_ip(SimpleNamespace(client=None, headers={})) is None
