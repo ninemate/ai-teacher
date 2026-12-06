@@ -26,14 +26,15 @@ Models come after the first deploy, not before it: pulling a model needs the run
 You need:
 
 - A Debian or Ubuntu host (the Ansible roles use `apt`) with one or more NVIDIA GPUs, root access (`sudo`), and enough disk for the data directory (`/srv/teacher-agent` by default: model cache, vectors, SQLite, OCR cache, backups). Size it for the library, see [operations.md](operations.md#disk-management).
-- Internet access for the host during steps 7 and 8 only: packages, container images, the embedding model baked into the images at build time, and the chat model. After step 8 the WAN can be cut (acceptance item a4).
+- Internet access for the host from step 1 to step 8: apt packages (steps 1, 5 and 7), pip (step 3), container images, the embedding model baked into the images at build time, and the chat model. After step 8 the WAN can be cut (acceptance item a4).
 - A NAS share with a read-only account, and the folders you want indexed (see [network-share.md](network-share.md)).
 - A way for phones to reach the host privately: a VPN such as WireGuard or Tailscale (see [mobile-access.md](mobile-access.md)). The repository does not install a VPN; `teacher_enable_wireguard` is only a flag.
 - The name or address clients will type, for example `192.0.2.10` or `teacher.example.internal`. The certificate is issued for exactly that string.
 
-Conventions below. Run everything from a checkout of this repository on the host (or on an admin machine, with the host in the inventory), and define two helpers once per shell:
+Conventions below. Run everything on the new host itself, in a checkout of this repository (the Ansible inventory uses a local connection, and the `stack` helper and the Docker commands act on the machine they run on). Install `git` first, then define two helpers once per shell:
 
 ```bash
+sudo apt install -y git
 git clone <repository url> ~/ai-teacher && cd ~/ai-teacher
 
 # Run an Ansible playbook with your inventory and your vars file (step 2 and 3).
@@ -81,8 +82,7 @@ cp ansible/inventory/prod.example.ini ansible/inventory/prod.ini
 
 ```ini
 [teacher]
-teacher-host ansible_connection=local                 ; running on the host itself
-; teacher-host ansible_host=192.0.2.50 ansible_user=deploy   ; or a remote host over SSH
+teacher-host ansible_connection=local                 ; this runbook runs on the host itself
 
 [prod:children]
 teacher
@@ -104,7 +104,7 @@ teacher_enable_voice: false           # true adds the voice overlay (docs/voice-
 # teacher_data_dir: /srv/teacher-agent
 ```
 
-`prod.yml` sets `teacher_proxy_bind: 0.0.0.0`, which is more open than [security.md](security.md#exposure-rules) wants, so override it as above (a VPN interface that is not up at boot makes the proxy container fail to start; bring the VPN up first or bind `0.0.0.0` behind a host firewall that only lets the VPN reach the HTTPS port). GPU placement across several cards, a second Ollama instance and Whisper on the GPU are explained in [model-selection.md](model-selection.md#per-service-gpu-placement); the variable list is in `ansible/inventory/group_vars/all.yml`.
+Production inherits `teacher_proxy_bind: 127.0.0.1` from `all.yml`, which phones cannot reach, so set it as above ([security.md](security.md#exposure-rules) asks for the VPN interface, not every interface; `dev.yml` and `selfhosted.yml` bind `0.0.0.0`). A VPN interface that is not up at boot makes the proxy container fail to start; bring the VPN up first, or bind `0.0.0.0` behind a host firewall that only lets the VPN reach the HTTPS port). GPU placement across several cards, a second Ollama instance and Whisper on the GPU are explained in [model-selection.md](model-selection.md#per-service-gpu-placement); the variable list is in `ansible/inventory/group_vars/all.yml`.
 
 Run:
 
@@ -116,7 +116,7 @@ ansible-playbook -i ansible/inventory/prod.ini ansible/playbooks/deploy.yml -e @
 
 Success: the graph shows your host under `teacher` and `prod`, `ping` answers `pong`, the syntax check prints the playbook name.
 
-If it fails: `UNREACHABLE` is SSH (user, key, `ansible_host`); a missing variable is a typo in the vars file; a YAML error points at the line. See [ansible-deploy.md](ansible-deploy.md) for what each variable does.
+If it fails: a missing variable is a typo in the vars file; a YAML error points at the line. See [ansible-deploy.md](ansible-deploy.md) for what each variable does.
 
 ## 3. Secrets and the first admin
 
@@ -285,7 +285,7 @@ play healthcheck
 stack test-egress
 ```
 
-`healthcheck.yml` waits for every container to be healthy, audits the deployment's real compose file list, checks that the private network is internal and each private container is on it only, with no published ports, and runs a probe from inside the private network that must fail to reach public addresses. `test-egress` runs the same three layers with the standard file set. See [security.md](security.md#network-egress).
+`healthcheck.yml` waits for the private service containers (qdrant, ollama, api, ingestion, and voice if enabled) to be healthy; it does not look at the proxy, so check that in step 7's `docker ps` and step 10, audits the deployment's real compose file list, checks that the private network is internal and each private container is on it only, with no published ports, and runs a probe from inside the private network that must fail to reach public addresses. `test-egress` runs the same three layers with the standard file set. See [security.md](security.md#network-egress).
 
 Success: the health summary shows every service `healthy`, the audit prints no `FAIL`, the probe prints `ok: ... blocked` lines, and `test-egress` ends with `PASS: private services have no egress to the internet`.
 

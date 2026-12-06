@@ -31,7 +31,7 @@ This works for `test-ingest`, `ingest-now`, `model-update`, `backup`, `restore`,
 - Scheduled indexing is the `schedule` section of the same file (interval or cron with a timezone). It is off by default. Manual `POST /ingest/reindex` keeps working and shares the same lock, so the two never overlap.
 - `ingestion` reads the file at startup only, so restart the container after editing it by hand.
 - Check `GET /ingest/schedule` for next run, last run, counts and errors. Ask it inside the private network (`make test-ingest` style, with the token), or through the API with a login (see `docs/document-ingestion.md`).
-- If a watched folder is missing (share not mounted), its documents are kept and the run reports an error.
+- If a watched folder is missing (share not mounted), the run is skipped: status `skipped` with the reason in its message, nothing indexed or removed, documents kept.
 - Reserve a full reindex for parser changes, OCR settings changes that are not picked up automatically (page limit, Tesseract installed later), or index corruption recovery. It is refused while a watched folder looks unavailable.
 
 ## Long OCR Runs
