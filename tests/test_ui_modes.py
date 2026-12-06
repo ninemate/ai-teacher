@@ -96,3 +96,12 @@ def test_mode_without_sections_shows_soon(monkeypatch):
     monkeypatch.setattr(modes, "SECTIONS", tuple(s for s in modes.SECTIONS if s.mode != "interpreter"))
     shown = {m["id"]: m for m in modes.visible_modes("user", signed_in=True)}
     assert shown["interpreter"]["soon"] and not shown["chat"]["soon"]
+
+
+def test_shell_strings_cover_activity_and_state_keys():
+    import ui_strings
+
+    strings = ui_strings.shell_strings()
+    for key in ("activity.meetings", "activity.media", "activity.interpreter.recording", "file.choose", "state.error"):
+        assert strings[key] != key
+    assert "{n}" in strings["activity.docintel"] and "{n}" in strings["activity.meetings"]

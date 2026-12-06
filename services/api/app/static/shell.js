@@ -11,6 +11,10 @@
 //                                                       href is a hash route that resumes it, e.g. "#/docs/docintel"
 //   Teacher.go(route)                                  navigate, e.g. Teacher.go("#/library/listen")
 //   Teacher.onShow(modeId, fn)                         call fn when that mode becomes visible
+//   Teacher.t(key, {n: 2})                             a shell string from ui_strings.py ({name} placeholders filled)
+//
+// File inputs inside the modes get a Hungarian "Fájl kiválasztása" button and file name (the browser's own
+// "Choose File / No file chosen" follows the browser language, not the page); the input keeps its id and events.
 (() => {
   const strings = JSON.parse(document.getElementById("shell-strings").textContent);
   const appTitle = document.body.dataset.appTitle || document.title;
@@ -86,7 +90,45 @@
     activityEl.hidden = activities.size === 0;
   }
 
+  function t(key, vars = {}) {
+    return String(strings[key] || key).replace(/\{(\w+)\}/g, (match, name) => (name in vars ? vars[name] : match));
+  }
+
+  function enhanceFileInputs() {
+    const valueProp = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+    document.querySelectorAll('.mode input[type="file"]').forEach((input) => {
+      if (input.closest(".button-like")) return; // already a styled picker button of its own
+      const wrap = document.createElement("span");
+      wrap.className = "file-pick";
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "secondary";
+      button.textContent = t("file.choose");
+      const name = document.createElement("span");
+      name.className = "file-pick-name";
+      wrap.append(button, name);
+      input.classList.add("file-native");
+      input.tabIndex = -1;
+      input.after(wrap);
+      const sync = () => {
+        const files = input.files;
+        name.textContent = files && files.length ? [...files].map((file) => file.name).join(", ") : t("file.none");
+        button.disabled = input.disabled;
+      };
+      button.addEventListener("click", () => input.click());
+      input.addEventListener("change", sync);
+      // Scripts clear the input after an upload by assigning .value: keep the shown name in step.
+      Object.defineProperty(input, "value", {
+        get() { return valueProp.get.call(this); },
+        set(v) { valueProp.set.call(this, v); sync(); },
+      });
+      new MutationObserver(sync).observe(input, { attributes: true, attributeFilter: ["disabled"] });
+      sync();
+    });
+  }
+
   window.Teacher = {
+    t,
     activity: {
       set(key, entry) {
         const before = activities.get(key);
@@ -104,6 +146,7 @@
     },
   };
 
+  enhanceFileInputs();
   window.addEventListener("hashchange", route);
   route();
 })();

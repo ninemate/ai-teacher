@@ -22,8 +22,10 @@ library itself, while Média is kept for audio and image material that is not a 
 
 Modes are hidden, not unloaded, so a running job, an audio player or a half-filled form carries on when you open
 another mode. The bar under the header lists running work on every screen with a one-tap link back
-(`Teacher.activity.set(key, {label, href})`): Document Intelligence jobs, the open listening document (playing or
-paused, resumes at the saved position), and indexing (admin only). The indexing link opens `#/admin/indexing`, where an admin can see
+(`Teacher.activity.set(key, {label, href})`): Document Intelligence jobs, meeting recordings being processed, a photo
+being recognised, an interpreter recording or utterance in progress, the open listening document (playing or
+paused, resumes at the saved position), and indexing (admin only). Labels come from `ui_strings.py` through
+`Teacher.t(key, {n})`. The indexing link opens `#/admin/indexing`, where an admin can see
 the start time and status of the latest run. File counts are available after the run finishes.
 
 ## Adding a feature
@@ -40,6 +42,13 @@ Everything is registered in `services/api/app/modes.py`; index.html needs no edi
 
 Scripts may use `window.Teacher` (`activity.set`, `go`, `onShow`), documented at the top of `static/shell.js`.
 
+## Shared look
+
+`static/shell.css` holds what every section uses: panel headings and lead text, `.primary` / `.danger` buttons, `.status`,
+`.hint`, job lists (`.items`, `.item`, `.item-actions`, `.exports`), `<progress>`, the `<summary>` chevron, 48px touch
+targets and the focus ring. A section's own CSS only adds what is specific to it; do not repeat these. File inputs in
+the modes are replaced by a Hungarian "Fájl kiválasztása" button by shell.js (the input and its id stay).
+
 ## Strings
 
 Shell strings live in `ui_strings.py` (Hungarian, looked up with `t("key")` in templates). A UI-language pack would
@@ -47,4 +56,6 @@ add another dictionary there; the existing panel text is still inline Hungarian.
 
 ## Looking at it
 
-`python scripts/ui_demo_server.py` serves the UI at http://127.0.0.1:8765 without Qdrant, Ollama or login.
+`python scripts/ui_demo_server.py [port] [--role open|admin|user]` serves the UI (default http://127.0.0.1:8765) without
+Qdrant or Ollama. `open` needs no login; `admin` and `user` switch login on with those two accounts (password `demo`) to
+see both roles.

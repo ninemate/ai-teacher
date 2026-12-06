@@ -80,6 +80,7 @@
       return;
     }
     processButton.disabled = true;
+    window.Teacher.activity.set("media", { label: window.Teacher.t("activity.media"), href: "#/media/media-status" });
     setStatus(statusEl, "Szövegfelismerés a gépen… (néhány másodperc)");
     try {
       const body = new FormData();
@@ -95,6 +96,7 @@
       setStatus(statusEl, error.message, true);
     } finally {
       processButton.disabled = !picked;
+      window.Teacher.activity.set("media", null);
     }
   });
 

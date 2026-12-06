@@ -1,13 +1,10 @@
 /* Tolmács: push-to-talk interpreter. Mobile first: big talk buttons, one transcript row per utterance. */
-.interpreter h2 { margin-top: 0; }
 .interpreter [hidden] { display: none; }
 .ip-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
 .ip-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
-.ip-modes button { min-height: 48px; }
 .ip-modes button[aria-checked="true"] { background: var(--accent); color: #fff; }
 .ip-glossary { margin-bottom: 12px; }
-.ip-glossary summary, #ip-latency-box summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 
 .ip-talk { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0; }
 .ip-talk-button { min-height: 84px; font-size: 1.15rem; touch-action: manipulation; user-select: none; }
@@ -26,7 +23,7 @@
 .ip-cell.spoken { background: rgba(15, 118, 110, 0.12); }
 .ip-cell.translated { background: #fffdf8; border: 1px solid var(--border); }
 .ip-meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 0.82rem; color: var(--muted); }
-.ip-meta button { width: auto; min-height: 36px; padding: 2px 10px; }
+.ip-meta button { width: auto; padding: 2px 10px; }
 .ip-meta .warn { color: #92400e; }
 
 .ip-type { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; margin: 12px 0; }
@@ -37,7 +34,7 @@
 .ip-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0 12px; }
 .ip-actions button { width: auto; padding-left: 6px; padding-right: 6px; }
 .ip-export-links { display: flex; gap: 10px; flex-wrap: wrap; margin: 6px 0; }
-.ip-export-links a { min-height: 44px; display: inline-flex; align-items: center; }
+.ip-export-links a { min-height: var(--tap); display: inline-flex; align-items: center; }
 
 #ip-latency table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 #ip-latency th, #ip-latency td { text-align: right; padding: 6px 4px; border-bottom: 1px solid var(--border); }

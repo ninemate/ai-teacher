@@ -6,7 +6,7 @@
 /* Only the visible view takes space; [hidden] must win over any display rule below. */
 [data-view][hidden] { display: none; }
 
-.appbar { display: none; align-items: center; gap: 12px; padding: 4px 0 8px; }
+.appbar { display: none; align-items: center; gap: 12px; padding: 4px 0 8px; flex-wrap: wrap; }
 body:not([data-view="home"]) .appbar { display: flex; }
 body[data-view="home"] .appbar { display: flex; justify-content: flex-end; }
 body[data-view="home"] .appbar-home, body[data-view="home"] .appbar-title { display: none; }
@@ -17,8 +17,12 @@ body[data-view="home"] .appbar-home, body[data-view="home"] .appbar-title { disp
 }
 .appbar-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: "Libre Baskerville", Georgia, serif; }
 .appbar-user { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; color: var(--muted); font-size: 0.9rem; }
-.appbar-user .user { max-width: 9ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.appbar .link-button { width: auto; min-height: var(--tap); }
+.appbar-user .user {
+  display: inline-flex; align-items: center; min-height: var(--tap); max-width: 12ch; padding: 0 4px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent-strong); font-weight: 600;
+}
+.appbar-user a.user { text-decoration: underline; }
+.appbar .link-button { width: auto; min-height: var(--tap); font-weight: 600; }
 
 /* Mode switcher: one swipeable row, so another mode is a single tap from anywhere. */
 .modebar {
@@ -78,9 +82,62 @@ body[data-view="home"] .modebar { display: none; }
   .tile { min-height: 160px; }
   .appbar-user .user { max-width: none; }
 }
+/* On a phone the active pill in the mode bar already names the mode; the title would only be cut off. */
+@media (max-width: 719px) { .appbar-title { display: none; } }
 
 @media (min-width: 720px) {
   .modebar { flex-wrap: wrap; overflow: visible; margin: 0; padding-left: 0; padding-right: 0; }
 }
 
 #listen-title, .listen-library strong { overflow-wrap: anywhere; }
+
+/* Keyboard focus: one visible ring everywhere (inputs keep the browser's own). */
+.appbar a:focus-visible, .appbar button:focus-visible, .modebar a:focus-visible, .activity a:focus-visible,
+.mode button:focus-visible, .mode summary:focus-visible, .mode a:focus-visible, .mode .button-like:focus-within {
+  outline: 3px solid var(--accent); outline-offset: 2px;
+}
+
+/* ---- Shared section components: the same look in every mode (sections add only what is specific to them) ---- */
+.mode .panel h2 { margin: 0 0 8px; font-size: 1.4rem; line-height: 1.25; }
+.mode .panel h3 { margin: 20px 0 8px; font-size: 1.1rem; }
+.mode .lead { margin: 0 0 16px; max-width: none; }
+.mode .hint { margin: 8px 0 16px; color: var(--muted); font-size: 0.9rem; }
+.mode .muted-text { color: var(--muted); }
+.mode .status { min-height: 1.4em; margin: 10px 0 0; color: var(--muted); }
+.mode .status:empty { min-height: 0; margin: 0; }
+.mode .status.error { color: #9b2c1f; }
+.mode .primary { background: var(--accent); color: #fff; }
+.mode .danger { background: #f3d9d4; color: #7a2118; }
+.mode summary { font-weight: 600; }
+.mode summary:focus-visible { border-radius: 8px; }
+.mode .check { font-weight: 400; }
+.mode progress { display: block; width: 100%; height: 12px; margin: 6px 0; accent-color: var(--accent); }
+
+.mode .items { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.mode .item { padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: #fffdf8; }
+.mode .item-title { font-weight: 700; overflow-wrap: anywhere; }
+.mode .item-meta { margin: 2px 0 8px; color: var(--muted); font-size: 0.9rem; }
+.mode .item-error { margin: 6px 0 8px; color: #9b2c1f; font-size: 0.92rem; }
+.mode .item-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 8px; }
+.mode .items .empty { color: var(--muted); }
+.mode .exports { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 12px 0; }
+.mode .exports a {
+  display: flex; align-items: center; justify-content: center; min-height: var(--tap); padding: 10px 14px; border-radius: 14px;
+  background: var(--accent); color: #fff; font-weight: 700; text-align: center; text-decoration: none;
+}
+
+/* File inputs (see enhanceFileInputs in shell.js): the real input stays for scripts and assistive technology. */
+.mode input[type="file"].file-native { position: absolute; width: 1px; height: 1px; min-height: 0 !important; margin: 0; padding: 0; opacity: 0; pointer-events: none; }
+.file-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 16px; }
+.file-pick button { width: auto; flex: none; }
+.file-pick-name { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; color: var(--muted); }
+
+/* Busy / empty / error placeholders written by the section scripts. */
+.mode .state-note { margin: 8px 0; color: var(--muted); }
+.mode .state-note.error { color: #9b2c1f; }
+
+/* Collapsible blocks: the same chevron on every <summary>. */
+.mode details > summary { list-style: none; justify-content: space-between; gap: 8px; }
+.mode details > summary::-webkit-details-marker { display: none; }
+.mode details > summary::after { content: "▾"; color: var(--muted); transition: transform 120ms ease; }
+.mode details[open] > summary::after { transform: rotate(180deg); }

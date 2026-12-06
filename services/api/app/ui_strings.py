@@ -23,8 +23,18 @@ HU: dict[str, str] = {
     "activity.label": "Folyamatban lévő feladatok",
     "activity.resume": "Folytatás",
     "activity.indexing": "Indexelés fut",
-    "activity.docintel": "Dokumentumelemzés fut",
+    "activity.docintel": "Dokumentumelemzés: {n} feladat fut",
     "activity.listen": "Hallgatás",
+    "activity.listen.paused": "Hallgatás szünetel",
+    "activity.meetings": "Meeting feldolgozása: {n} felvétel fut",
+    "activity.media": "Fénykép feldolgozása fut",
+    "activity.interpreter.recording": "Tolmács: felvétel folyamatban",
+    "activity.interpreter.busy": "Tolmács: fordítás folyamatban",
+    "file.choose": "Fájl kiválasztása",
+    "file.none": "Nincs fájl kiválasztva",
+    "state.loading": "Betöltés…",
+    "state.error": "Nem sikerült betölteni. Próbáld újra később.",
+    "state.retry": "Újra",
     "mode.chat.title": "Beszélgetés",
     "mode.chat.summary": "Kérdezz a könyvtárad dokumentumairól, forrásokkal.",
     "mode.study.title": "Tanulás és beszéd",
@@ -66,7 +76,12 @@ def t(key: str, lang: str = DEFAULT_LANGUAGE) -> str:
 
 
 # The subset shell.js needs in the browser (it never builds markup from anything else).
-SHELL_KEYS = ("nav.home", "activity.resume", "activity.indexing", *(key for key in HU if key.startswith("index.")))
+SHELL_KEYS = (
+    "nav.home",
+    "activity.resume",
+    "activity.indexing",
+    *(key for key in HU if key.startswith(("index.", "activity.", "file.", "state."))),
+)
 
 
 def shell_strings(lang: str = DEFAULT_LANGUAGE) -> dict[str, str]:

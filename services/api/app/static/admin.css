@@ -3,7 +3,7 @@
 #audit-filter label, #audit-filter input { width: auto; }
 
 .admin-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 16px; }
-.admin-tabs button { padding: 8px 14px; border-radius: 999px; background: #efe9dd; color: var(--ink); font-weight: 600; }
+.admin-tabs button { padding: 8px 16px; border-radius: 999px; background: #efe9dd; color: var(--ink); font-weight: 600; }
 .admin-tabs button[aria-pressed="true"] { background: var(--accent); color: white; }
 
 #account-sessions > button { display: inline-block; margin: 0 8px 8px 0; padding: 10px 14px; background: #efe9dd; color: var(--ink); }

@@ -1,7 +1,6 @@
 <section class="panel tutor" id="tutor" aria-labelledby="tutor-title">
   <header class="tutor-header">
     <div>
-      <p class="eyebrow">Tanulás és beszéd</p>
       <h2 id="tutor-title">Nyelvi tutor</h2>
     </div>
     <span id="tutor-summary"></span>
@@ -16,7 +15,7 @@
           <label>Szint<select id="tutor-level">{% for level in ['A1','A2','B1','B2','C1','C2'] %}<option>{{ level }}</option>{% endfor %}</select></label>
         </div>
         <label>Tanulási cél<input id="tutor-goal" maxlength="300" placeholder="Például magabiztosan beszélni egy állásinterjún" /></label>
-        <label class="tutor-check"><input type="checkbox" id="tutor-auto" /> Szint igazítása a teljesítményemhez</label>
+        <label class="check tutor-check"><input type="checkbox" id="tutor-auto" /> Szint igazítása a teljesítményemhez</label>
         <button class="secondary" type="submit">Profil mentése</button>
       </form>
     </details>
