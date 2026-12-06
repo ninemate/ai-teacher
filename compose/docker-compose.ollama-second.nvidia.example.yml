@@ -9,6 +9,10 @@ services:
   ollama-second:
     image: ollama/ollama:0.6.6
     restart: unless-stopped
+    # Least privilege, as for the main instance (docs/security.md).
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
     networks: [private]
     expose:
       - "11434"

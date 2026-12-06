@@ -61,14 +61,19 @@ templates.env.globals["t"] = ui_strings.t
 listen_cache = AudioCache(settings.listen_cache_dir, int(settings.listen_cache_max_mb * 1024 * 1024))
 
 
+# Upper bounds keep one request from asking for an unbounded vector search or a prompt of any size.
+MAX_QUESTION_CHARS = 4000
+MAX_TOP_K = 50
+
+
 class ChatRequest(BaseModel):
-    question: str = Field(min_length=3)
+    question: str = Field(min_length=3, max_length=MAX_QUESTION_CHARS)
     level: Literal["beginner", "intermediate", "advanced"] = "beginner"
-    top_k: int | None = None
+    top_k: int | None = Field(default=None, ge=1, le=MAX_TOP_K)
 
 
 class TaskRequest(BaseModel):
-    topic: str = Field(min_length=3)
+    topic: str = Field(min_length=3, max_length=MAX_QUESTION_CHARS)
     level: Literal["beginner", "intermediate", "advanced"] = "beginner"
 
 

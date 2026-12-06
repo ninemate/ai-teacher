@@ -335,3 +335,17 @@ def test_users_config_parsing(tmp_path):
         Settings(TEACHER_AUTH_USERS="apa:plaintext-password", TEACHER_AUTH_USERS_FILE="").auth_users()
     with pytest.raises(ValueError):
         Settings(TEACHER_AUTH_USERS=f"bad name:{hashed}", TEACHER_AUTH_USERS_FILE="").auth_users()
+
+
+def test_chat_and_task_requests_are_bounded(client):
+    assert login(client).status_code == 303
+    headers = {"X-CSRF-Token": session_csrf(client)}
+    assert client.post("/chat", json={"question": "Mi a fotoszintézis?"}, headers=headers).status_code == 200
+    assert client.post("/chat", json={"question": "Mi a fotoszintézis?", "top_k": 50}, headers=headers).status_code == 200
+    # One request cannot ask for an unbounded vector search or a prompt of any size.
+    for payload in ({"question": "Mi a fotoszintézis?", "top_k": 100_000},
+                    {"question": "Mi a fotoszintézis?", "top_k": 0},
+                    {"question": "x" * 4001}):
+        assert client.post("/chat", json=payload, headers=headers).status_code == 422
+    for path in ("/quiz", "/summary", "/flashcards"):
+        assert client.post(path, json={"topic": "x" * 4001}, headers=headers).status_code == 422

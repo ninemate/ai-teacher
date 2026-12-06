@@ -164,3 +164,30 @@ def test_selected_document_generation_keeps_low_score_hits(client, fakes):
     assert response.status_code == 201, response.text
     assert fakes.retrievals == [("alfa", 10, ["/library/a.pdf"], {"user:study-user"})]
     assert "[1] A | 3. oldal | alfa" in fakes.prompts[0]
+
+
+def test_model_failure_does_not_reveal_internal_addresses(client, fakes):
+    import httpx
+
+    def unreachable(prompt, json_mode):
+        raise httpx.ConnectError("All connection attempts failed: http://ollama:11434/api/generate")
+
+    fakes.llm = unreachable
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def set_test_user(request, call_next):
+        request.state.session = SimpleNamespace(username="study-user", role="user")
+        return await call_next(request)
+
+    from study_routes import build_router
+
+    app.include_router(build_router(fakes.retrieve, unreachable))
+    resp = TestClient(app).post("/study/quizzes", json={"topic": "alfa"})
+    assert resp.status_code == 502
+    assert "ollama" not in resp.text and "11434" not in resp.text
+
+
+def test_generation_request_sizes_are_bounded(client):
+    assert client.post("/study/quizzes", json={"topic": "a" * 4001}).status_code == 422
+    assert client.post("/study/decks", json={"source_paths": ["/" + "x" * 5000]}).status_code == 422

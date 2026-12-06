@@ -5,6 +5,10 @@ services:
   proxy:
     image: caddy:2.11.7-alpine
     restart: unless-stopped
+    # Least privilege: binding 80/443 and reading certificate files that may belong to another host account.
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE, DAC_OVERRIDE]
     # Edge network for the published ports, private network to reach the API. The proxy
     # is the only service with host ports and the only one with a routable network.
     networks: [default, private]

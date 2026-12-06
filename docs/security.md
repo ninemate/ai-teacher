@@ -27,7 +27,11 @@ Three layers, each useful on its own:
 | `GET /login`, `POST /login` | the login page itself |
 | `/static/*` | CSS and JS for the login page; no private data |
 
-Everything else, including `/`, `/chat`, `/quiz`, `/summary`, `/flashcards`, `/study/*`, `/docintel/*`, `/sources`, `/ingest/*`, `/voice/*`, `/session`, `/logout`, `/docs` and `/openapi.json`, answers `401` without a session (a browser asking for a page is redirected to `/login`). The check is a default-deny middleware, so a new route is protected without any extra code. `tests/test_api_auth.py` walks every registered route to keep it that way.
+Everything else answers `401` without a session (a browser asking for a page is redirected to `/login`): `/`, `/chat`, `/quiz`, `/summary`, `/flashcards`, `/sources`, `/workspaces`, `/study/*`, `/docintel/*`, `/listen/*`, `/tutor/*`, `/media/*`, `/meetings/*`, `/speech/*`, `/interpreter/*`, `/voice/*`, `/account/*`, `/admin/*`, `/ingest/*`, `/session`, `/logout`, `/docs` and `/openapi.json`. The check is a default-deny middleware, so a new route is protected without any extra code. `tests/test_api_auth.py` walks every registered route to keep it that way.
+
+### Admin-only routes
+
+`/admin/*` (accounts, sessions, workspaces, indexing runs, exclusions, inventory, audit log and its CSV export), `/ingest/status`, `/ingest/schedule`, `/ingest/reindex` and `/interpreter/latency?scope=all` need the `admin` role. The `/admin` routes share one router-level guard, so a new admin route cannot forget the check; a refused call is recorded as `admin.denied` in the audit log.
 
 ## App Login
 
@@ -51,6 +55,8 @@ Every configured account has the `user` role unless its username is listed in `T
 Each account gets a private workspace (`user:<username>`). Users may create additional knowledge bases with `POST /workspaces` and share one with another configured account using `POST /workspaces/{id}/shares` with `{"username":"anya","permission":"read"}` or `"write"`. The owner can revoke access with `DELETE /workspaces/{id}/shares/{username}`. Read shares permit retrieval and citations; write shares also permit modifying and deleting content. The API derives workspace access from the authenticated session and applies it to source listings, retrieval, study items, attempts, flashcard reviews and document deletion. Supplying another workspace ID or source path does not grant access. Unshared IDs are returned as not found.
 
 Document Intelligence jobs and results (`/docintel/*`) are scoped the same way, to the workspace of the person who started them; see [document-intelligence.md](document-intelligence.md) for the stale-result rule when a source is deleted. Documents and chunks store their workspace in SQLite and in each Qdrant payload. Every vector search requires a server-generated workspace filter. Stored quizzes and flashcard decks are scoped to their owner workspace; attempts and cards inherit access through their parent. Chat prompts and retrieved snippets are not persisted as chat history.
+
+Some data belongs to one account only and is never shared through a workspace share, and administrators do not see it either: photos and their text (`/media`), meeting recordings and transcripts (`/meetings`), tutor history and profile (`/tutor`), Smart Talk and Elevator Speech attempts and recordings (`/speech`), saved interpreter sessions (`/interpreter/sessions`), and listening lists, positions and bookmarks (`/listen`). Every lookup filters by the signed-in account, so another account's ID answers `404`, like an ID that does not exist. Listening also re-checks that the document is still in one of the account's workspaces before it returns text or audio.
 
 Deleting a source with `DELETE /sources/{document_id}` removes its Qdrant points, SQLite chunks, OCR marker, listening lists, bookmarks and cached audio, and quizzes or decks in that same workspace that cite or are scoped to the source. Derived items belonging to another workspace remain private, even if they cite a shared source. A user cannot delete an unshared source, even if they know its numeric ID. The ingestion status, schedule and reindex endpoints on the API are admin-only. Scheduled indexing uses the `workspace` configured on each watched folder; create the workspace first and put its ID in `config/ingestion/ingestion.yml`:
 
@@ -82,7 +88,8 @@ If `TEACHER_AUTH_USERS` is empty the app stays closed: nobody can log in, and th
 ### Sessions
 
 - After login the browser gets a random `teacher_session` cookie. Only its SHA-256 is stored, in the `auth_sessions` table of the SQLite metadata database, so a copy of the database does not hand out live sessions.
-- The cookie is `HttpOnly`, `SameSite=Lax` and `Path=/`. It lasts `TEACHER_SESSION_TTL_HOURS` (default 720, 30 days, so the phone does not ask every day).
+- The cookie is `HttpOnly`, `SameSite=Lax` and `Path=/`. It lasts `TEACHER_SESSION_TTL_HOURS` (default 720, 30 days, so the phone does not ask every day). The lifetime is absolute, counted from login; there is no separate idle timeout. Lower the setting if accounts are used on shared devices.
+- Each account can list its own active sessions and recent sign-in events, and end every other session (`/account/sessions`, the "Fiók" view); an administrator can end any session from the admin panel.
 - `Secure`: with `TEACHER_COOKIE_SECURE=auto` (default) the cookie is marked Secure when the request came over HTTPS, either directly or through a proxy that sets `X-Forwarded-Proto: https` (the compose proxy does, and replaces any value a client sent). Set `TEACHER_COOKIE_SECURE=true` once the app is only reached through HTTPS; `prod` does.
 - Logout (`POST /logout`, the "Kijelentkezés" button) deletes the session on the server, not only in the browser.
 - Sessions survive an API restart. To log everyone out, delete the rows from `auth_sessions` or change the passwords.
@@ -103,13 +110,36 @@ An attempt is counted before its password is checked, in the same step as the li
 Notes:
 
 - The counter lives in the API process's memory. The API runs as a single process; a restart clears the counters.
-- Behind Caddy all requests arrive from the proxy's address, so the per-address limit is shared by everyone using that proxy. With a small user list that is acceptable; the per-user limit still applies.
+- Behind the compose proxy the API takes the client's address from `X-Forwarded-For` (uvicorn's `FORWARDED_ALLOW_IPS`, set for the `api` service in compose). That is safe only because the API is reachable on the private network alone and the proxy replaces any `X-Forwarded-For` a client sends (Caddy does unless `trusted_proxies` is configured). The per-address limit and the audit log's source address are therefore the real client's, not the proxy's, so one person's typos no longer lock out everyone behind the proxy. If you put the API behind a different proxy, make sure it overwrites the header too.
 - An attacker who can reach the login page can lock a user out for a window. The VPN keeps that population small.
 - Unknown usernames cost the same password-hash check as wrong passwords, so response time does not reveal which usernames exist.
 
 ### Response Headers
 
-Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin` and a `Content-Security-Policy` that allows only same-origin scripts, styles and connections (`/docs` and `/redoc` are exempt from the CSP because Swagger loads from a CDN; they still need login). Everything except static files is `Cache-Control: no-store`, so answers do not linger in the phone's browser cache. HSTS belongs on the HTTPS terminator; the compose proxy sends it (off by default until real certs are used, see [https.md](https.md)) and so does the Ansible Caddy template.
+Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin` and a `Content-Security-Policy` that allows only same-origin scripts, styles and connections (`/docs` and `/redoc` are exempt from the CSP because Swagger loads from a CDN; they still need login). Everything except static files is `Cache-Control: no-store`, so answers, photos and recordings do not linger in the phone's browser cache.
+
+## Uploads and Model Output
+
+### Uploads
+
+| Upload | Limits and checks |
+|---|---|
+| Photos (`/media/items`) | 10 MB; the real format (JPEG, PNG or WebP) and pixel count (24 MP) are read from the header before decoding, so a decompression bomb is refused without allocating it; EXIF (location included) is dropped and only a re-encoded preview is kept; OCR has a time limit (`MEDIA_OCR_TIMEOUT_SECONDS`); photos per account are capped (`MEDIA_MAX_ITEMS_PER_USER`). |
+| Meeting recordings (`/meetings/jobs`) | streamed to a private file (mode 600, server-chosen name) with a 512 MB cap enforced while reading; the client's file name is stripped to a display name and only its extension is checked; decoding runs with `ffmpeg` restricted to local file protocols and known containers, a memory cap, a per-chunk deadline and a 4-hour limit; three active jobs per account; the upload is deleted when the job finishes, is cancelled or deleted. |
+| Voice, interpreter and speech recordings | `VOICE_MAX_UPLOAD_MB` in the API and again in the voice service, `VOICE_STT_MAX_SECONDS` per recording; only the extension is passed on as a decoder hint; the voice service decodes into a temporary directory that is removed afterwards. Elevator Speech keeps the newest `SPEECH_AUDIO_KEEP` recordings per account in a folder named by a hash, with server-chosen file names. |
+| Library documents | come from the read-only library share, not from browsers; only the watched folders are indexed. |
+
+The compose proxy caps request bodies at 100 MB (512 MB for meeting uploads) before they reach the API.
+
+### Model output and document text
+
+The UI builds every page element with `textContent` and DOM nodes, never `innerHTML`, so model answers, document text, file names and user names are shown as text, not markup; the CSP forbids inline scripts as a second layer. Exports (Markdown, plain text, SRT, CSV, JSON) are sent as downloads (`Content-Disposition: attachment`); CSV cells that a spreadsheet would treat as a formula get a leading apostrophe.
+
+Document text and photo text go into model prompts, so a document can contain instructions aimed at the model (prompt injection). The model has no tools: its output is only shown, stored as the user's own result or turned into flashcards when the user saves them. It cannot read other users' data, call services or change settings. Treat answers from untrusted documents as untrusted text.
+
+## Containers
+
+Every compose service runs with `no-new-privileges` and `cap_drop: [ALL]`. The services that write data folders keep only `CHOWN`, `DAC_OVERRIDE` and `FOWNER`, because those folders may belong to another host account; the proxy keeps `NET_BIND_SERVICE` for ports 80/443 and `DAC_OVERRIDE` for certificate files. `tests/test_compose_hardening.py` checks every compose file. The processes still run as root inside their containers; moving them to an unprivileged user needs the existing data folders re-owned on each host, so it is a separate, planned step. HSTS belongs on the HTTPS terminator; the compose proxy sends it (off by default until real certs are used, see [https.md](https.md)) and so does the Ansible Caddy template.
 
 ## Ingestion Service
 
@@ -186,7 +216,7 @@ Hashes are not passwords, but treat them as secrets anyway: an offline guess aga
 - User prompts and retrieved snippets may be sensitive.
 - Avoid shipping logs to third-party services without explicit consent.
 - Rotate logs and keep retention short unless needed.
-- Passwords, session tokens and the ingest token are never logged by the app.
+- Passwords, session tokens and the ingest token are never logged by the app. The audit log holds event names, account names, opaque IDs and source addresses, never document text, titles or file contents. Model-service errors are logged on the server; the browser gets a plain message without internal addresses.
 
 ## Local Storage Privacy
 

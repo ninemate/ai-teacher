@@ -4,9 +4,10 @@ Kept in its own module so main.py only needs one ``include_router`` call. The ro
 auth of its own: the session and CSRF middleware in ``main.py`` protects every route by default.
 """
 
+import logging
 from collections.abc import Callable
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -27,8 +28,8 @@ Level = Literal["beginner", "intermediate", "advanced"]
 
 
 class GenerateRequest(BaseModel):
-    topic: str | None = Field(default=None, min_length=3)
-    source_paths: list[str] = Field(default_factory=list, max_length=50)
+    topic: str | None = Field(default=None, min_length=3, max_length=4000)
+    source_paths: list[Annotated[str, Field(max_length=4096)]] = Field(default_factory=list, max_length=50)
     level: Level = "beginner"
     count: int | None = Field(default=None, ge=1, le=30)
     title: str | None = Field(default=None, min_length=1, max_length=200)
@@ -106,7 +107,9 @@ def build_router(retrieve: Retrieve, llm: LLM) -> APIRouter:
         except study.GenerationError as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
         except httpx.HTTPError as exc:
-            raise HTTPException(status_code=502, detail=f"A nyelvi modell nem érhető el: {exc}") from exc
+            # The exception names internal service addresses: log it, answer with a plain message.
+            logging.getLogger("uvicorn").warning("Study model call failed: %r", exc)
+            raise HTTPException(status_code=502, detail="A nyelvi modell nem érhető el.") from exc
         return items, topic, payload.title or default_title, count
 
     def _not_found(exc: Exception) -> HTTPException:
