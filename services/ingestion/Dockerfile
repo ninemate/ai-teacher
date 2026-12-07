@@ -16,7 +16,8 @@ ARG TORCH_CPU=false
 RUN if [ "$TORCH_CPU" = "true" ]; then pip install --index-url https://download.pytorch.org/whl/cpu torch; fi
 RUN pip install -r /tmp/requirements.txt
 # MOBI/AZW/AZW3 are unpacked by the pure-Python `mobi` package (no Calibre). It imports `imghdr`, which Python 3.13
-# removed, so fail the build here rather than at the first Kindle book if the base image or package moves on.
+# removed; requirements.txt pulls the `standard-imghdr` backport on 3.13+. Fail the build here rather than at the
+# first Kindle book if the base image or package moves on.
 RUN python -c "import mobi.kindleunpack"
 
 ARG EMBEDDING_MODEL=intfloat/multilingual-e5-base

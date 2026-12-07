@@ -50,6 +50,8 @@ Why this stack:
 
 ## Quick Start
 
+This is the local development path. To install on a real host (NVIDIA GPUs, NAS share, Ansible), follow [docs/first-install.md](docs/first-install.md).
+
 1. Copy `.env.example` to `.env` and adjust paths and credentials. Set `TEACHER_AUTH_USERS` (`make hash-password`) and `TEACHER_INGEST_TOKEN` (`openssl rand -hex 32`).
 2. Ensure your network share is mounted at `TEACHER_MOUNT_POINT`.
 3. Copy `config/ingestion/ingestion.example.yml` to `config/ingestion/ingestion.yml` and list the folders to index under `watch.folders` (paths relative to the share; `.` is the whole share). Without it nothing is indexed. The same file turns on scheduled indexing.
@@ -175,6 +177,7 @@ Not implemented yet:
 ## Next Docs
 
 - [Architecture](docs/architecture.md)
+- [First install, from a bare host to a working app](docs/first-install.md)
 - [Ansible Deploy](docs/ansible-deploy.md)
 - [Network Share](docs/network-share.md)
 - [Document Ingestion](docs/document-ingestion.md)

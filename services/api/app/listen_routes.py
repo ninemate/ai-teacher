@@ -22,8 +22,8 @@ from teacher_common.db import session_scope
 from teacher_common.models import DocumentRecord
 from teacher_common.workspaces import accessible_workspace_ids
 
-# fetch_chunks(source_path) -> stored chunk payloads of the document, in any order
-FetchChunks = Callable[[str], list[dict]]
+# fetch_chunks(source_path, workspace_id) -> stored chunk payloads of the document in that workspace, in any order
+FetchChunks = Callable[[str, str], list[dict]]
 # speak(text, voice) -> MP3 bytes; raises HTTPException when the voice service is unavailable
 Speak = Callable[[str, str | None], bytes]
 
@@ -80,7 +80,7 @@ def start_periodic_sweep(
 def build_router(fetch_chunks: FetchChunks, speak: Speak, cache: AudioCache) -> APIRouter:
     settings = get_settings()
     router = APIRouter(prefix="/listen", tags=["listen"])
-    built: OrderedDict[tuple[int, str], list[listening.Section]] = OrderedDict()
+    built: OrderedDict[tuple[int, str, str], list[listening.Section]] = OrderedDict()
     built_lock = threading.Lock()
     synthesis = threading.Semaphore(1)  # one segment at a time: the voice runs on the same machine as everything
     sweep_state = {"last": 0.0}
@@ -112,15 +112,18 @@ def build_router(fetch_chunks: FetchChunks, speak: Speak, cache: AudioCache) -> 
             "file_type": row.file_type,
             "source_path": row.source_path,
             "source_hash": row.source_hash,
+            "workspace_id": row.workspace_id,
         }
 
     def _sections(document: dict) -> list[listening.Section]:
-        key = (document["id"], document["source_hash"])
+        # The vector store is read for the workspace the access check approved, not by path alone: while a document
+        # moves to another workspace, chunks of the new one may already be there before SQLite says so.
+        key = (document["id"], document["source_hash"], document["workspace_id"])
         with built_lock:
             if key in built:
                 built.move_to_end(key)
                 return built[key]
-        chunks = fetch_chunks(document["source_path"])
+        chunks = fetch_chunks(document["source_path"], document["workspace_id"])
         sections = listening.build_sections(
             chunks,
             max_overlap=settings.ingest_chunk_overlap,

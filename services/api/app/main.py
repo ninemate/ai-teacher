@@ -61,14 +61,19 @@ templates.env.globals["t"] = ui_strings.t
 listen_cache = AudioCache(settings.listen_cache_dir, int(settings.listen_cache_max_mb * 1024 * 1024))
 
 
+# Upper bounds keep one request from asking for an unbounded vector search or a prompt of any size.
+MAX_QUESTION_CHARS = 4000
+MAX_TOP_K = 50
+
+
 class ChatRequest(BaseModel):
-    question: str = Field(min_length=3)
+    question: str = Field(min_length=3, max_length=MAX_QUESTION_CHARS)
     level: Literal["beginner", "intermediate", "advanced"] = "beginner"
-    top_k: int | None = None
+    top_k: int | None = Field(default=None, ge=1, le=MAX_TOP_K)
 
 
 class TaskRequest(BaseModel):
-    topic: str = Field(min_length=3)
+    topic: str = Field(min_length=3, max_length=MAX_QUESTION_CHARS)
     level: Literal["beginner", "intermediate", "advanced"] = "beginner"
 
 
@@ -136,7 +141,8 @@ async def require_session(request: Request, call_next):
         return JSONResponse({"detail": "A kérés másik oldalról érkezett."}, status_code=403)
     if settings.auth_enabled and not _is_public(_route_path(request)):
         token = request.cookies.get(auth.SESSION_COOKIE)
-        session = await run_in_threadpool(auth.load_session, token, auth_users, auth_admins, audit.client_ip(request))
+        session = await run_in_threadpool(auth.load_session, token, auth_users, auth_admins,
+                                          lambda: audit.client_ip(request))
         if session is None:
             if request.method == "GET" and "text/html" in request.headers.get("accept", ""):
                 target = _route_path(request) + (f"?{request.url.query}" if request.url.query else "")
@@ -288,7 +294,7 @@ def login(
         return _render_login(request, next_path, "Az űrlap lejárt. Kérlek, próbáld újra.", status_code=400)
 
     username = username.strip()
-    client_key = f"ip:{request.client.host if request.client else 'unknown'}"
+    client_key = f"ip:{audit.client_ip(request) or 'unknown'}"
     limit_keys = [client_key] + ([f"user:{username}"] if username in auth_users else [])
     retry_after = login_limiter.acquire(limit_keys)
     if retry_after:
@@ -929,7 +935,7 @@ def _workspace_ids_for_user(username: str) -> set[str]:
 # Listening to library documents (/listen/...): text rebuilt from the stored chunks, audio made per segment on demand.
 app.include_router(
     build_listen_router(
-        fetch_chunks=lambda source_path: scroll_document(source_path),
+        fetch_chunks=lambda source_path, workspace_id: scroll_document(source_path, {workspace_id}),
         speak=lambda text, voice: _voice_request(
             "POST",
             "/voice/speak",

@@ -79,7 +79,13 @@ def voice(voice_main):
         speakers[path.stem] = FakeSpeaker(path)
         return speakers[path.stem]
 
-    transcriber = stt.Transcriber(settings, model_factory=factory, cuda_available=lambda: False)
+    def decoder(path, max_seconds):
+        # Stands in for decode_bounded: b"long" decodes past the limit, everything else goes to the model as is.
+        if Path(path).read_bytes() == b"long":
+            raise stt.AudioTooLong(f">{max_seconds:.0f}s")
+        return str(path)
+
+    transcriber = stt.Transcriber(settings, model_factory=factory, cuda_available=lambda: False, decoder=decoder)
     synthesizer = tts.Synthesizer(settings, voice_loader=load_voice, encode_mp3=lambda wav: b"ID3" + wav[:16])
     original = (voice_main.settings, voice_main.transcriber, voice_main.synthesizer)
     voice_main.settings, voice_main.transcriber, voice_main.synthesizer = settings, transcriber, synthesizer
@@ -336,3 +342,36 @@ def test_tutor_voice_returns_measured_feedback(voice):
     assert response.json()["acoustics"] == {
         "duration": 3.2, "words_per_minute": 115, "pause_count": 1, "mean_word_probability": 0.8
     }
+
+
+def test_overlong_recording_is_refused_before_the_model(voice):
+    response = voice.client.post("/voice/transcribe", files={"audio": ("a.ogg", b"long", "audio/ogg")})
+    assert response.status_code == 413
+    assert voice.models == [], "the model is neither loaded nor called for a recording over the limit"
+
+
+def _wav(path: Path, seconds: float, rate: int = 8000) -> Path:
+    with wave.open(str(path), "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(rate)
+        out.writeframes(b"\x00\x01" * int(seconds * rate))
+    return path
+
+
+def test_bounded_decoder_stops_past_the_limit(voice_main, tmp_path):
+    pytest.importorskip("av")
+    import stt
+
+    audio = stt.decode_bounded(_wav(tmp_path / "short.wav", 2.0), max_seconds=5)
+    assert audio.dtype.name == "float32" and abs(audio.shape[0] - 2 * stt.SAMPLE_RATE) < stt.SAMPLE_RATE // 10
+    with pytest.raises(stt.AudioTooLong):
+        stt.decode_bounded(_wav(tmp_path / "long.wav", 30.0), max_seconds=5)
+    garbage = tmp_path / "garbage.webm"
+    garbage.write_bytes(b"not audio at all" * 64)
+    with pytest.raises(stt.AudioUnreadable):
+        stt.decode_bounded(garbage, max_seconds=5)
+    empty = tmp_path / "empty.wav"
+    empty.write_bytes(b"")
+    with pytest.raises(stt.AudioUnreadable):
+        stt.decode_bounded(empty, max_seconds=5)

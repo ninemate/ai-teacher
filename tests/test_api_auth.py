@@ -335,3 +335,122 @@ def test_users_config_parsing(tmp_path):
         Settings(TEACHER_AUTH_USERS="apa:plaintext-password", TEACHER_AUTH_USERS_FILE="").auth_users()
     with pytest.raises(ValueError):
         Settings(TEACHER_AUTH_USERS=f"bad name:{hashed}", TEACHER_AUTH_USERS_FILE="").auth_users()
+
+
+def test_chat_and_task_requests_are_bounded(client):
+    assert login(client).status_code == 303
+    headers = {"X-CSRF-Token": session_csrf(client)}
+    assert client.post("/chat", json={"question": "Mi a fotoszintézis?"}, headers=headers).status_code == 200
+    assert client.post("/chat", json={"question": "Mi a fotoszintézis?", "top_k": 50}, headers=headers).status_code == 200
+    # One request cannot ask for an unbounded vector search or a prompt of any size.
+    for payload in ({"question": "Mi a fotoszintézis?", "top_k": 100_000},
+                    {"question": "Mi a fotoszintézis?", "top_k": 0},
+                    {"question": "x" * 4001}):
+        assert client.post("/chat", json=payload, headers=headers).status_code == 422
+    for path in ("/quiz", "/summary", "/flashcards"):
+        assert client.post(path, json={"topic": "x" * 4001}, headers=headers).status_code == 422
+
+
+def _client_at(api_main, peer: str, forwarded: str | None = None) -> TestClient:
+    headers = {"X-Forwarded-For": forwarded} if forwarded else {}
+    return TestClient(api_main.app, follow_redirects=False, client=(peer, 50000), headers=headers)
+
+
+def test_forwarded_client_address_is_believed_only_from_the_proxy(api_main, client, monkeypatch):
+    """Behind the compose proxy each client has its own login limit; any other peer cannot pick its address."""
+    import audit
+
+    monkeypatch.setattr(audit, "trusted_proxies", audit.TrustedProxies("proxy", resolve=lambda host: {"10.0.0.5"}))
+    limit = api_main.settings.teacher_login_max_attempts
+    typo = _client_at(api_main, "10.0.0.5", "192.0.2.10")
+    for _ in range(limit):
+        assert login(typo, username="apa", password="rossz-jelszo").status_code == 401
+    assert login(typo, username="apa", password="rossz-jelszo").status_code == 429
+    api_main.login_limiter.reset("user:apa")  # the per-account limit is a separate, intended lock
+    # Another person behind the same proxy is not locked out by someone else's typos.
+    assert login(_client_at(api_main, "10.0.0.5", "192.0.2.20"), username="anya").status_code == 303
+
+    # The ingestion or voice service (or anything else on the network) is taken at its own address,
+    # so inventing a new X-Forwarded-For per guess does not escape the limit.
+    api_main.login_limiter.reset()
+    for attempt in range(limit):
+        guesser = _client_at(api_main, "10.0.0.9", f"198.51.100.{attempt}")
+        assert login(guesser, username="anya", password="rossz-jelszo").status_code == 401
+    assert login(_client_at(api_main, "10.0.0.9", "198.51.100.200"), username="apa").status_code == 429
+    api_main.login_limiter.reset()
+
+
+def test_trusted_proxies_resolve_names_and_follow_a_restarted_proxy():
+    import audit
+
+    current = {"proxy": {"10.0.0.5"}}
+    lookups = []
+
+    def resolve(host):
+        lookups.append(host)
+        return set(current.get(host, set()))
+
+    trusted = audit.TrustedProxies("proxy, 192.168.50.0/24", resolve=resolve, retry=3600)
+    assert "10.0.0.5" in trusted and "192.168.50.7" in trusted
+    assert "10.0.0.9" not in trusted and "not-an-address" not in trusted
+    assert "10.0.0.5" not in audit.TrustedProxies("", resolve=resolve)
+
+    # The proxy is recreated and Docker gives its old address to another service. The very first request from
+    # that address, with the old answer still fresh, is not believed: a match is always looked up again.
+    current["proxy"] = {"10.0.0.7"}
+    assert "10.0.0.5" not in trusted
+    assert "10.0.0.7" in trusted, "the proxy's new address is trusted"
+    current["proxy"] = set()  # proxy stopped
+    assert "10.0.0.7" not in trusted
+
+    # Peers that were not the proxy a moment ago cost no lookup until the retry interval has passed.
+    before = len(lookups)
+    assert "10.0.0.9" not in trusted and "10.0.0.9" not in trusted
+    assert len(lookups) == before
+
+
+def test_trusted_proxies_find_a_restarted_proxy_after_the_retry_interval():
+    import audit
+
+    current = {"proxy": {"10.0.0.5"}}
+    trusted = audit.TrustedProxies("proxy", resolve=lambda host: set(current[host]), retry=0)
+    assert "10.0.0.5" in trusted
+    current["proxy"] = {"10.0.0.7"}
+    assert "10.0.0.7" in trusted
+
+
+def test_session_check_looks_up_the_client_address_only_for_an_ended_session(api_main, client, monkeypatch):
+    import audit
+
+    assert login(client).status_code == 303
+    calls = []
+    real = audit.client_ip
+    monkeypatch.setattr(audit, "client_ip", lambda request: calls.append(1) or real(request))
+    assert client.get("/workspaces").status_code == 200
+    assert calls == [], "a valid session is served without resolving anything"
+
+    from sqlalchemy import update
+    from teacher_common.db import session_scope
+    from teacher_common.models import AuthSession
+
+    with session_scope() as db:
+        db.execute(update(AuthSession).values(expires_at=0))
+    assert client.get("/workspaces").status_code == 401
+    assert calls == [1], "the expired session's audit entry gets the client address"
+
+
+def test_client_ip_reads_the_forwarded_address_only_from_a_trusted_peer(monkeypatch):
+    import audit
+
+    monkeypatch.setattr(audit, "trusted_proxies", audit.TrustedProxies("10.0.0.5"))
+
+    def request(peer, forwarded=None):
+        headers = {"x-forwarded-for": forwarded} if forwarded is not None else {}
+        return SimpleNamespace(client=SimpleNamespace(host=peer), headers=headers)
+
+    assert audit.client_ip(request("10.0.0.5", "192.0.2.10")) == "192.0.2.10"
+    assert audit.client_ip(request("10.0.0.5", "6.6.6.6, 192.0.2.10")) == "192.0.2.10", "the proxy's own entry"
+    assert audit.client_ip(request("10.0.0.5", "garbage")) == "10.0.0.5"
+    assert audit.client_ip(request("10.0.0.5")) == "10.0.0.5"
+    assert audit.client_ip(request("10.0.0.9", "192.0.2.10")) == "10.0.0.9"
+    assert audit.client_ip(SimpleNamespace(client=None, headers={})) is None

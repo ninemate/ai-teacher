@@ -184,7 +184,7 @@ def build_router(*, llm: LLM, ocr: OCR | None = None, vision: Vision | None = No
     def get_image(item_id: int, request: Request):
         with session_scope() as session:
             data = owned(session, request, item_id).image
-        return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
+        return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
 
     @router.delete("/items/{item_id}", status_code=204)
     def delete_item(item_id: int, request: Request):
