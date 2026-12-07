@@ -10,7 +10,6 @@
 - Which Hungarian-capable chat model performs best on the actual materials?
 - Is offline Hungarian TTS quality good enough to justify the extra service? Piper's Hungarian voices are intelligible and need no GPU, so the service is built as an optional overlay (see `docs/voice-hungarian.md`). Whether users like Imre, Anna or Berta is still to be tried on the phone.
 - Is CPU dictation fast enough on the host, or should Whisper move to the GPU?
-- Should the Ansible deploy use the Compose HTTPS overlay instead of the host Caddy role? (Today local dev uses the overlay and deploys use the role; see `docs/https.md`.)
 
 ## Answered
 
@@ -21,3 +20,4 @@
 - ~~Should MOBI/AZW/KF8 be supported?~~ Yes, DRM-free ones are unpacked in-process (pure-Python `mobi`) and indexed like EPUB/HTML. See `docs/document-ingestion.md`.
 - ~~Should HTTPS terminate inside the Compose stack?~~ For local dev and LAN/phone testing, yes: a Caddy overlay (`compose/docker-compose.proxy.yml`, part of `make dev-up`) with an internal CA by default. See `docs/https.md`.
 - ~~Index the whole share or chosen folders?~~ Only folders listed under `watch.folders` in `config/ingestion/ingestion.yml`.
+- ~~Should the Ansible deploy use the Compose HTTPS overlay instead of the host Caddy role?~~ Yes: the deploy always includes the overlay; the host Caddy role is an optional extra in front of it. See `docs/https.md`.

@@ -15,7 +15,7 @@ The MVP is a text-first RAG system designed for a dedicated teacher-agent host o
 
 ## Current Architecture (Deployment View)
 
-What runs today and how the pieces connect. Optional parts (HTTPS proxy, voice, NVIDIA overlays) are dashed.
+What runs today and how the pieces connect. Optional parts (voice, NVIDIA overlays) are dashed; the HTTPS proxy is always part of the stack.
 
 ```mermaid
 flowchart TB
@@ -23,7 +23,7 @@ flowchart TB
     Phone[Phone or desktop browser]
   end
   subgraph Host[Teacher-agent host or VM, Docker Compose]
-    Proxy[Caddy proxy: HTTPS, optional overlay]
+    Proxy[Caddy proxy: HTTPS, only published ports]
     API[api: FastAPI UI + JSON API, app login]
     ING[ingestion: scheduler, parsers, OCR, embeddings]
     OLL[ollama: local LLM runtime]
@@ -89,11 +89,8 @@ flowchart TB
   Host --x|no egress: internal-only network| NET
 ```
 
-Planned changes:
+Done since this list was first written: per-user workspace isolation (see [security.md](security.md)), page-level citations (see [rag-design.md](rag-design.md)) and the Compose HTTPS overlay in deploys (see [https.md](https.md)). Still planned:
 
-- **Per-user / role-based isolation (RBAC).** Documents belong to collections; each user or role sees only the collections it is allowed to. The filter is applied in retrieval (Qdrant payload filter) and in the study features (quizzes, decks and attempts are scoped to their owner), not only in the UI.
-- **Page-level citations.** Chunks carry their page (or section) so answers cite `title, page` instead of just the document, and the UI can point to the exact location. This extends the `locator` already stored with source references.
-- **Compose HTTPS overlay in deploys.** Use the same Caddy overlay as local dev instead of a separately installed host proxy (open question in [open-questions.md](open-questions.md)).
 - **OCR for image-only EPUB/DOCX**, **voice measurements on the target GPU** and **sentence-by-sentence TTS streaming** for long answers (see [voice-hungarian.md](voice-hungarian.md)).
 - **SSO / identity provider** instead of users configured in `.env` (only if the user count grows).
 

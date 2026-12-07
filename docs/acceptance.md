@@ -1,6 +1,6 @@
 # Acceptance checklist
 
-Each acceptance criterion, the test, script or manual step that proves it, and where that proof stands today. Run commands from the repository root.
+Each acceptance criterion, the test, script or manual step that proves it, and where that proof stands today. Run commands from the repository root. The rows marked Target hardware are walked through, in order, in [first-install.md](first-install.md#13-acceptance-items-that-wait-for-the-target-hardware).
 
 Status values:
 
