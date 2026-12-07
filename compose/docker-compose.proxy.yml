@@ -5,6 +5,10 @@ services:
   proxy:
     image: caddy:2.11.7-alpine
     restart: unless-stopped
+    # Least privilege: binding 80/443 and reading certificate files that may belong to another host account.
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE, DAC_OVERRIDE]
     # Edge network for the published ports, private network to reach the API. The proxy
     # is the only service with host ports and the only one with a routable network.
     networks: [default, private]
@@ -16,6 +20,9 @@ services:
       TEACHER_HTTPS_PORT: ${TEACHER_HTTPS_PORT:-8443}
       TEACHER_TLS: ${TEACHER_TLS:-internal}
       TEACHER_HSTS: ${TEACHER_HSTS:-max-age=0}
+      # Upstream proxies (addresses or networks) allowed to name the client in X-Forwarded-For, e.g. a host-level
+      # proxy in front of this one. The default trusts only this container itself, that is: no one in front.
+      TEACHER_PROXY_TRUSTED_UPSTREAMS: ${TEACHER_PROXY_TRUSTED_UPSTREAMS:-127.0.0.1/32}
     ports:
       - ${TEACHER_PROXY_BIND:-127.0.0.1}:${TEACHER_HTTPS_PORT:-8443}:443
       - ${TEACHER_PROXY_BIND:-127.0.0.1}:${TEACHER_PROXY_HTTP_PORT:-8088}:80

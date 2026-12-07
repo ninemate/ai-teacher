@@ -94,6 +94,13 @@
          or lookup('ansible.builtin.password', '/dev/null', chars=['ascii_letters', 'digits'], length=48) }}
   no_log: true
 
+- name: Keep the trusted upstream of the compose proxy (set after start-up when the host proxy is in front)
+  ansible.builtin.set_fact:
+    teacher_proxy_trusted_upstreams_effective: >-
+      {{ ((teacher_current_env.content | default('') | b64decode
+           | regex_findall('(?m)^TEACHER_PROXY_TRUSTED_UPSTREAMS=(.+)$') | first | default(''))
+          if teacher_enable_reverse_proxy | bool else '') or '127.0.0.1/32' }}
+
 - name: Template environment file
   ansible.builtin.template:
     src: .env.j2
@@ -114,6 +121,40 @@
     'Built' in teacher_stack_up.stdout or
     'Creating' in teacher_stack_up.stdout
 
+# With the host-level proxy in front, the compose proxy sees every request arrive from the edge network's
+# gateway (where Docker hands over connections to the published port). Trusting exactly that address lets the
+# app see each client's own address instead of one shared one (docs/security.md, "Login Rate Limiting").
+- name: Find the address the host proxy reaches the compose proxy from
+  ansible.builtin.command:
+    argv:
+      - docker
+      - network
+      - inspect
+      - --format
+      - !unsafe '{{range .IPAM.Config}}{{.Gateway}} {{end}}'
+      - "{{ teacher_project_name }}"
+  register: teacher_edge_gateway
+  changed_when: false
+  when: teacher_enable_reverse_proxy | bool
+
+- name: Trust only that address in the compose proxy
+  ansible.builtin.lineinfile:
+    path: "{{ teacher_stack_dir }}/.env"
+    regexp: '^TEACHER_PROXY_TRUSTED_UPSTREAMS='
+    line: "TEACHER_PROXY_TRUSTED_UPSTREAMS={{ teacher_edge_gateway.stdout.split() | join(' ') }}"
+  register: teacher_trusted_upstreams_written
+  when:
+    - teacher_enable_reverse_proxy | bool
+    - teacher_edge_gateway.stdout | trim | length > 0
+
+- name: Recreate the compose proxy with the trusted upstream
+  ansible.builtin.command:
+    cmd: >-
+      docker compose --env-file .env
+      {% for item in teacher_effective_compose_files %}-f {{ item }} {% endfor %}
+      up -d proxy
+    chdir: "{{ teacher_stack_dir }}"
+  when: teacher_trusted_upstreams_written is changed
 
 - name: Restart ingestion so it reads the new ingestion config
   ansible.builtin.command:

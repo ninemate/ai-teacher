@@ -237,3 +237,10 @@ def test_vision_model_is_used_when_configured_and_tesseract_is_the_fallback():
 
     fallback = upload(make_client(vision=broken), user="media-v").json()
     assert fallback["engine"] == "tesseract" and fallback["text"].startswith("Jó reggelt")
+
+
+def test_stored_photo_is_not_kept_in_the_browser_cache(api):
+    item = upload(api).json()
+    image = api.get(f"/media/items/{item['id']}/image")
+    # A private photo must not linger in a shared device's cache after logout.
+    assert image.headers["cache-control"] == "private, no-store"

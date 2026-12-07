@@ -12,9 +12,16 @@
   # The private services publish no host ports, so this host Caddy terminates TLS named
   # after real certificates and forwards to the compose proxy; the internal CA is not
   # verified here, app auth stays on (docs/security.md).
+  # The compose proxy only knows its site by name (teacher_proxy_host, the same as this domain): without the
+  # server name (SNI) the TLS handshake to 127.0.0.1 fails, and without the browser's Host (Caddy would send
+  # 127.0.0.1 to an HTTPS upstream) no site matches and the API's Origin check could not compare.
+  # It also trusts this proxy's X-Forwarded-For (TEACHER_PROXY_TRUSTED_UPSTREAMS, set by the deploy), so the app
+  # sees each client's own address; this proxy overwrites whatever a client sent.
   reverse_proxy https://127.0.0.1:{{ teacher_https_port }} {
+    header_up Host {host}
     transport http {
       tls_insecure_skip_verify
+      tls_server_name {{ teacher_proxy_host }}
     }
   }
 }

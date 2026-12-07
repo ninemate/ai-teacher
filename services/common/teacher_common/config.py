@@ -89,6 +89,8 @@ class Settings(BaseSettings):
     teacher_cookie_secure: Literal["auto", "true", "false"] = Field(default="auto", alias="TEACHER_COOKIE_SECURE")
     teacher_login_max_attempts: int = Field(default=10, ge=1, alias="TEACHER_LOGIN_MAX_ATTEMPTS")
     teacher_login_window_seconds: int = Field(default=900, ge=1, alias="TEACHER_LOGIN_WINDOW_SECONDS")
+    # Peers whose X-Forwarded-For names the client (host names, addresses or networks). Compose: the proxy.
+    teacher_trusted_proxies: str = Field(default="", alias="TEACHER_TRUSTED_PROXIES")
     teacher_ingest_token: str = Field(default="", alias="TEACHER_INGEST_TOKEN")
     ingestion_base_url: str = Field(
         default="http://ingestion:8081",
