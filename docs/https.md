@@ -95,6 +95,20 @@ docker compose ... logs proxy            # certificate and request log
 
 In a browser, log in and check in dev tools → Application → Cookies that `teacher_session` has `Secure`, `HttpOnly` and `SameSite=Lax`.
 
-## Production
+## On a deployed host (Ansible)
 
-The Ansible deploy does not use this overlay; it installs Caddy on the host (`reverse_proxy_optional` role). Wire the overlay into the deploy when the real deployment is planned, and then make sure the host Caddy and the container do not both claim ports 80/443.
+The Ansible deploy always includes this overlay (`compose/docker-compose.proxy.yml`); the container proxy is the stack's only entry point. The settings above come from `group_vars` (or the vars file you pass with `-e`) and the deploy writes them into `/opt/teacher-agent/.env`:
+
+| `.env` | Ansible variable |
+|---|---|
+| `TEACHER_PROXY_HOST` / `TEACHER_PROXY_BIND` | `teacher_proxy_host` / `teacher_proxy_bind` |
+| `TEACHER_HTTPS_PORT` / `TEACHER_PROXY_HTTP_PORT` | `teacher_https_port` / `teacher_proxy_http_port` |
+| `TEACHER_TLS` | `teacher_tls` (`internal` or `/certs/<cert> /certs/<key>`) |
+
+Three things to know:
+
+- The deploy rewrites `.env` from its template every time. Edit the variables, not the file on the host; a hand edit is lost at the next deploy.
+- `TEACHER_TLS_DIR` and `TEACHER_HSTS` are not templated, so the defaults apply: certificate files go in `/opt/teacher-agent/certs/` (the `../certs` default, relative to `compose/`; create it yourself, the deploy does not), and HSTS stays `max-age=0`. The deploy does not touch files in `certs/`.
+- `teacher_enable_reverse_proxy=true` additionally installs a host-level Caddy (`reverse_proxy_optional` role) that forwards to this container proxy. It listens on 80/443 of the host, while the container proxy defaults to 8443/8088, so the two do not collide unless you move the container proxy to 80/443.
+
+The step-by-step order is in [first-install.md](first-install.md#4-tls-certificate).

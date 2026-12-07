@@ -1,16 +1,28 @@
 # Operations
 
+First time on a bare host: follow [first-install.md](first-install.md). This page is for running it afterwards.
+
 ## Routine Tasks
 
-- deploy: `ansible-playbook -i ansible/inventory/dev.ini ansible/playbooks/deploy.yml`
-- healthcheck: `make healthcheck` (container health + the egress audit)
-- reindex: `make reindex` (incremental, `remove_missing: true`)
+- deploy: `ansible-playbook -i ansible/inventory/<your inventory> ansible/playbooks/deploy.yml` (plus `-e @<your vars file>`; `make deploy-dev` is the same against `dev.ini`)
+- healthcheck: `ansible-playbook -i ansible/inventory/<your inventory> ansible/playbooks/healthcheck.yml` (container health + the egress audit; needs the `busybox:1.36` image on the host, see [first-install.md](first-install.md#9-healthcheck-and-egress-audit)). `make healthcheck` runs it against `dev.ini` only.
+- reindex: `ansible-playbook -i ansible/inventory/<your inventory> ansible/playbooks/reindex.yml` (incremental, `remove_missing: true`). `make reindex` runs it against `dev.ini` only.
 - last run: `make test-ingest` (ingestion `/ingest/status` with the token, asked through `docker compose exec` on the private network)
 - model updates: `make model-update` (temporary edge-network connection for `ollama pull`; see docs/security.md)
 - egress proof: `make test-egress` (config + containers + live probe)
 - backup restore proof: `make test-backup-restore` (isolated SQLite plus a real Qdrant collection)
 - component inventory: `make inventory` (local metadata only)
-- logs: `make dev-logs`
+- logs: `make dev-logs` (dev stack). On a deployed host: `docker compose --env-file .env -f compose/docker-compose.yml logs -f --tail=200 api ingestion` from `/opt/teacher-agent`.
+
+### On a deployed host
+
+The deploy copies `compose/`, `config/`, `services/` and `scripts/` to `/opt/teacher-agent` and writes `.env` there, but not the `Makefile`. Run the make targets above against that directory from your checkout (as root, because `.env` and the data are root-owned):
+
+```bash
+sudo make -C /opt/teacher-agent -f /path/to/ai-teacher/Makefile test-ingest
+```
+
+This works for `test-ingest`, `ingest-now`, `model-update`, `backup`, `restore`, `test-egress`, `test-backup-restore` and `check-library`. Do not use `make dev-up`, `dev-down` or `dev-up-voice` there: they build the stack from the dev file set, without the NVIDIA overlays the deploy added, and would recreate the containers without GPUs. Use `deploy.yml` (or `restart.yml`) instead. Do not edit `/opt/teacher-agent/.env` by hand either; the deploy rewrites it from the Ansible variables.
 
 ## Watched Folders and Schedule
 
@@ -19,7 +31,7 @@
 - Scheduled indexing is the `schedule` section of the same file (interval or cron with a timezone). It is off by default. Manual `POST /ingest/reindex` keeps working and shares the same lock, so the two never overlap.
 - `ingestion` reads the file at startup only, so restart the container after editing it by hand.
 - Check `GET /ingest/schedule` for next run, last run, counts and errors. Ask it inside the private network (`make test-ingest` style, with the token), or through the API with a login (see `docs/document-ingestion.md`).
-- If a watched folder is missing (share not mounted), its documents are kept and the run reports an error.
+- If a watched folder is missing (share not mounted), the run is skipped: status `skipped` with the reason in its message, nothing indexed or removed, documents kept.
 - Reserve a full reindex for parser changes, OCR settings changes that are not picked up automatically (page limit, Tesseract installed later), or index corruption recovery. It is refused while a watched folder looks unavailable.
 
 ## Long OCR Runs
@@ -46,7 +58,7 @@ Backups deliberately do not contain `.env`, Ansible Vault files, TLS private key
 
 Stop the API and ingestion writers while leaving Qdrant running (`docker compose --env-file .env -f compose/docker-compose.yml stop api ingestion`), then run `make restore CONFIRM=YES`. The host tool launches a short lived worker on the private Compose network to use Qdrant; it does not need the API server running. To select a folder, use `make restore CONFIRM=YES RESTORE_FROM=backup-<timestamp>`. Restore checks every payload checksum before changing anything. If the live SQLite database is valid, restore saves the current state as a new backup, restores SQLite/config/Qdrant, and prints that undo backup's path. If the live database is missing or corrupt, it proceeds without a full undo point and reports that none is available. When an undo point exists and restore fails partway through, it attempts to restore that point automatically. To undo a successful restore, run the same command with the printed undo folder as `RESTORE_FROM`.
 
-Restored `auth_sessions` are cleared, so all devices must sign in again. The undo backup is a normal timestamped backup and counts toward keep-last-N retention; copy it to protected storage if it must be kept longer. Start the stack again after restoring (`make dev-up`). Restoring config does not restore secrets from `.env` or Vault; review those separately before starting services.
+Restored `auth_sessions` are cleared, so all devices must sign in again. The undo backup is a normal timestamped backup and counts toward keep-last-N retention; copy it to protected storage if it must be kept longer. Start the writers again after restoring: `docker compose --env-file .env -f compose/docker-compose.yml start api ingestion` from the stack directory (on a dev stack `make dev-up` does the same). Restoring config does not restore secrets from `.env` or Vault; review those separately before starting services.
 
 ### Manually approved model and component updates
 
