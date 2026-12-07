@@ -709,10 +709,11 @@ def main() -> int:
                 path = create_backup(settings)
             print(f"Backup created: {path}")
         else:
-            folder = args.backup or latest_backup(settings.destination)
-            if not folder.is_absolute():
-                folder = settings.destination / folder
             with exclusive_lock(settings):
+                # Chosen under the lock, so a scheduled backup cannot prune the selected folder meanwhile.
+                folder = args.backup or latest_backup(settings.destination)
+                if not folder.is_absolute():
+                    folder = settings.destination / folder
                 restored, rollback = restore_backup(settings, folder.resolve(), confirm=args.confirm_live_data)
             print(f"Restored: {restored}")
             if rollback:

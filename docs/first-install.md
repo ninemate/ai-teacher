@@ -56,9 +56,12 @@ Run:
 nvidia-smi                                   # the driver is yours to install; the playbooks do not
 sudo apt install -y git make python3 python3-venv ansible
 ansible --version
+python3 --version                            # 3.11 or newer at /usr/bin/python3: the scheduled backup needs it
 ansible-galaxy collection install -r ansible/requirements.yml
 df -h /srv /opt                              # room for the data directory
 ```
+
+The deploy installs a nightly backup timer that runs `/usr/bin/python3`, and it checks for 3.11 or newer before installing it. On a host that cannot meet that, set `teacher_backup_timer_enabled: false` in your vars file (step 2) and schedule backups another way ([operations.md](operations.md#scheduled-backups)).
 
 Docker, the Compose plugin and the NVIDIA Container Toolkit are installed by the first deploy (roles `docker` and `nvidia_container_toolkit_optional`). If you install them yourself first, use the same packages the roles expect (`docker-ce` from Docker's apt repository, `nvidia-container-toolkit`), so the roles find them already in place instead of conflicting with another packaging. Details of the GPU side: [model-selection.md](model-selection.md#nvidia-notes).
 
