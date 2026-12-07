@@ -1,5 +1,11 @@
 # Scheduled backups: a systemd timer runs scripts/backup_restore.py (docs/operations.md, "Backups"). The folder
 # and the retention come from the stack's .env (TEACHER_BACKUP_DIR, BACKUP_KEEP_LAST), written above.
+- name: Check that the host's python3 can run the backup script (3.11 or newer)
+  ansible.builtin.command:
+    argv: [/usr/bin/python3, -c, "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)"]
+  changed_when: false
+  when: teacher_backup_timer_enabled | bool
+
 - name: Install the backup service and timer
   ansible.builtin.template:
     src: "{{ item }}.j2"

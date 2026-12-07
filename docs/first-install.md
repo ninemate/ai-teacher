@@ -185,7 +185,7 @@ teacher_proxy_host: teacher.example.internal    # a name in the certificate
 teacher_tls: "/certs/fullchain.pem /certs/privkey.pem"
 ```
 
-The deploy does not touch `certs/`. It also does not template `TEACHER_HSTS`, so HSTS stays off (`max-age=0`) on a deployed host. Renewal is yours: replace the files and run `docker compose --env-file .env -f compose/docker-compose.yml -f compose/docker-compose.proxy.yml restart proxy` in `/opt/teacher-agent`.
+The deploy does not touch `certs/`. HSTS stays off (`teacher_hsts: max-age=0`, the default) until real certificates work; then add `teacher_hsts: max-age=31536000` to the vars file. If the certificates are not in `/opt/teacher-agent/certs`, set `teacher_tls_dir` to their folder. Renewal is yours: replace the files and run `docker compose --env-file .env -f compose/docker-compose.yml -f compose/docker-compose.proxy.yml restart proxy` in `/opt/teacher-agent`.
 
 Success (checked in step 7 and 10): the proxy container is healthy and the browser shows a clean padlock.
 

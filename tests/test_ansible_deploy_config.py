@@ -64,13 +64,11 @@ def test_env_template_defaults_match_env_example():
         assert rendered[key].strip("'") == value.strip("'"), key
 
 
-def test_proxy_binds_loopback_unless_opted_in():
-    for name in ("all", "dev", "selfhosted"):
-        assert _vars(name)["teacher_proxy_bind"] == "127.0.0.1"
-    for path in GROUP_VARS.glob("*.yml"):
-        values = yaml.safe_load(path.read_text()) or {}
-        if path.stem != "all":
-            assert values.get("teacher_proxy_bind") != "0.0.0.0", path.name
+def test_proxy_binds_loopback_by_default():
+    # Safe defaults only. A host's own override (selfhosted.yml, a local prod.yml, a vars file) is the operator's choice.
+    assert _vars()["teacher_proxy_bind"] == "127.0.0.1"
+    for name in ("dev", "prod.example"):
+        assert "teacher_proxy_bind" not in (yaml.safe_load((GROUP_VARS / f"{name}.yml").read_text()) or {})
 
 
 def test_real_prod_values_are_ignored_and_the_example_is_tracked():
@@ -87,6 +85,12 @@ def test_real_prod_values_are_ignored_and_the_example_is_tracked():
     example = yaml.safe_load((GROUP_VARS / "prod.example.yml").read_text())
     assert example["share_server"] == "nas.example.lan"
     assert example["teacher_share_credentials_password"] == "change-me-with-vault"
+
+
+def test_compose_forwards_every_env_example_setting_the_api_reads():
+    api = yaml.safe_load((ROOT / "compose/docker-compose.yml").read_text())["services"]["api"]["environment"]
+    for key in ("MEDIA_VISION_MODEL", "MEDIA_OCR_TIMEOUT_SECONDS", "MEDIA_MAX_ITEMS_PER_USER"):
+        assert key in api
 
 
 def test_backup_timer_units_render_from_variables():

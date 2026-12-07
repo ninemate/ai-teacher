@@ -72,7 +72,7 @@ The Ansible deploy installs `teacher-agent-backup.service` and `teacher-agent-ba
 | `teacher_backup_keep_last` | `7` | Newest timestamped backups kept (minimum 1). |
 | `teacher_backup_dir` | empty | Backup folder; empty means `<teacher_data_dir>/backups`. Must be outside the library share. |
 
-Check it with `systemctl list-timers teacher-agent-backup.timer` (next and last run) and `journalctl -u teacher-agent-backup.service` (the script's output, including `Backup created:` and any error). Start one at once with `sudo systemctl start teacher-agent-backup.service`. The default folder is on the same disk as the data, so copy the backups to other protected storage as well.
+Check it with `systemctl list-timers teacher-agent-backup.timer` (next and last run) and `journalctl -u teacher-agent-backup.service` (the script's output, including `Backup created:` and any error). A scheduled and a manual backup or restore take turns (the script holds a lock in the data folder), so a restore never runs while the timer's backup is writing or pruning, and the other way round. Start one at once with `sudo systemctl start teacher-agent-backup.service`. The default folder is on the same disk as the data, so copy the backups to other protected storage as well.
 
 ### Manually approved model and component updates
 
