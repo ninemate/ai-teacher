@@ -36,14 +36,19 @@ ansible-playbook -i ansible/inventory/prod.ini ansible/playbooks/deploy.yml \
 
 `make deploy-prod` runs against `prod.example.ini`, which is a template with a placeholder host: it cannot deploy anything until you copy it to `prod.ini` and use the command above.
 
-The deploy rewrites `/opt/teacher-agent/.env` from its template each time. Change settings through the Ansible variables, never by editing that file on the host. Settings the template does not carry (for example `TEACHER_HSTS`, `TEACHER_TLS_DIR`, `TEACHER_BACKUP_DIR`) keep their compose defaults.
+The deploy rewrites `/opt/teacher-agent/.env` from its template each time. Change settings through the Ansible variables, never by editing that file on the host. The template carries every setting of `.env.example` (including `TEACHER_HSTS`, `TEACHER_TLS_DIR`, `TEACHER_BACKUP_DIR` and `BACKUP_KEEP_LAST`), each from a `teacher_*` variable in `group_vars/all.yml` with the same default; a test (`tests/test_ansible_deploy_config.py`) fails when a key of `.env.example` is missing from the template.
+
+The deploy also installs a systemd timer for scheduled backups (`teacher-agent-backup.timer`); see [operations.md](operations.md#scheduled-backups).
 
 ## Inventory Strategy
 
 - `dev.ini` is local-machine friendly
 - `selfhosted.ini` targets the self-hosted GitHub Actions runner host (Ansible runs on the same host it deploys to); the CI deploy job uses this
 - `prod.example.ini` is a template only; copy it to `prod.ini` (git-ignored) for a real host
-- real production inventory and vault files stay out of git. Note that `ansible/inventory/group_vars/prod.yml` is tracked and holds placeholders, so pass real values (and every secret) with `-e @file` from outside the repository instead of editing it
+- `group_vars/prod.example.yml` is a template with placeholders; copy it to `group_vars/prod.yml` (git-ignored, like `prod.ini` and `vault.yml`) for real values: `cp ansible/inventory/group_vars/prod.example.yml ansible/inventory/group_vars/prod.yml`. Without that file the `prod` group simply adds nothing to `all.yml`
+- secrets still belong in an encrypted vars file outside the repository, passed with `-e @file`, not in `prod.yml`
+
+The proxy listens on loopback (`teacher_proxy_bind: 127.0.0.1` in `all.yml`) in every inventory. Exposing it to a network is an explicit choice per host: set `teacher_proxy_bind` to the VPN or LAN interface address in your vars file (or uncomment the line in `selfhosted.yml`); `0.0.0.0` only behind a host firewall that lets just the VPN reach the HTTPS port.
 
 Group variables live in `ansible/inventory/group_vars/` (next to the inventories). Each inventory adds its hosts to the `teacher` group and then maps a matching child group (`dev`, `selfhosted`, `prod`) so the corresponding `group_vars/<group>.yml` is loaded. Roles live in `ansible/playbooks/roles/` so role resolution works regardless of the working directory.
 

@@ -8,6 +8,17 @@ teacher_mount_point: /mnt/library
 teacher_stack_dir: /opt/teacher-agent
 teacher_data_dir: /srv/teacher-agent
 
+# Backups (docs/operations.md, "Backups"). Folder for the timestamped backups; it must be outside the library
+# share. Empty means <teacher_data_dir>/backups. The newest teacher_backup_keep_last are kept (minimum 1).
+teacher_backup_dir: ""
+teacher_backup_keep_last: 7
+# A systemd timer runs the backup on this schedule (systemd OnCalendar syntax; the host's local time).
+# Set teacher_backup_timer_enabled: false to install no timer (or to remove one a former deploy installed).
+teacher_backup_timer_enabled: true
+teacher_backup_oncalendar: "*-*-* 03:15:00"
+# Random delay (seconds) added to each run, so several hosts sharing storage do not start together.
+teacher_backup_randomized_delay_seconds: 300
+
 # The private services (api, ingestion, voice, qdrant, ollama) publish no host ports:
 # the compose defines an `internal: true` network for them, so they have no route to
 # the internet, and only the compose proxy exposes ports. Remote access is VPN-only.
@@ -17,6 +28,11 @@ teacher_proxy_bind: 127.0.0.1
 teacher_https_port: 8443
 teacher_proxy_http_port: 8088
 teacher_tls: internal
+# Folder with the certificate files for teacher_tls (a path as the compose proxy file sees it; relative paths
+# start in the compose directory of the stack). Only used when teacher_tls names real certificates.
+teacher_tls_dir: ../certs
+# Strict-Transport-Security value. Keep max-age=0 until real certificates are in place, then max-age=31536000.
+teacher_hsts: max-age=0
 
 teacher_gpu_enabled: false
 # Host GPU indices used by the optional NVIDIA Compose overlays.
@@ -28,6 +44,8 @@ teacher_ollama_second_gpu_device_id: "1"
 teacher_gpu_vendor: nvidia
 teacher_llm_runtime: ollama
 teacher_llm_model: qwen2.5:7b-instruct-q4_K_M
+# Longest chat reply in tokens; -1 = no limit.
+teacher_ollama_num_predict: -1
 teacher_vector_db: qdrant
 teacher_enable_voice: false
 teacher_enable_reverse_proxy: false
@@ -55,11 +73,22 @@ teacher_ingest_chunk_overlap: 200
 #       exclude: ["#recycle", "@eaDir"]
 #       folders: [{path: Books}, {path: Scans}]
 teacher_ingest_config: {}
+teacher_retrieval_min_score: 0.74
+teacher_retrieval_weak_score: 0.8
 teacher_study_top_k: 10
 teacher_study_max_attempts: 2
 
+# Document Intelligence (docs/document-intelligence.md); 0 = derive the window from teacher_max_context_chars.
+teacher_docintel_window_chars: 0
+teacher_docintel_translate_chars: 0
+teacher_docintel_max_attempts: 2
+teacher_docintel_max_queued_jobs: 10
+teacher_docintel_llm_timeout_seconds: 1800
+
 # `username:argon2-hash` entries separated by `;` (see docs/security.md). Keep real values in Vault.
 teacher_auth_users: ""
+# Alternative: path inside the api container to a file with one `username:hash` per line.
+teacher_auth_users_file: ""
 teacher_auth_admins: ""
 teacher_auth_disabled: false
 teacher_session_ttl_hours: 720
@@ -80,6 +109,13 @@ teacher_voice_stt_gpu_idle_unload_seconds: 300
 teacher_voice_tts_backend: piper
 teacher_voice_tts_voices: hu_HU-imre-medium,hu_HU-anna-medium,hu_HU-berta-medium,en_US-lessac-medium
 teacher_voice_tts_length_scale: 1.0
+teacher_voice_tts_max_chars: 6000
+teacher_voice_max_upload_mb: 15
+# Listening cache (MB) and the longest text synthesized at once (characters).
+teacher_listen_cache_max_mb: 500
+teacher_listen_segment_chars: 300
+# Recorded speaking-practice takes kept per user.
+teacher_speech_audio_keep: 50
 
 teacher_ocr_enabled: true
 teacher_ocr_dpi: 300
@@ -87,6 +123,13 @@ teacher_ocr_language: hun+eng
 teacher_ocr_min_chars: 50
 teacher_ocr_timeout_seconds: 900
 teacher_ocr_max_pages: 0
+# OCR'd chunks with a mean word confidence (0-100) below this are flagged as uncertain.
+teacher_ocr_low_confidence: 70
+
+# Photo text. Empty = Tesseract; a local vision model tag reads photos instead, with Tesseract as the fallback.
+teacher_media_vision_model: ""
+teacher_media_ocr_timeout_seconds: 60
+teacher_media_max_items_per_user: 200
 
 teacher_share_enabled: true
 share_type: cifs

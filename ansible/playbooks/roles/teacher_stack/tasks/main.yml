@@ -101,6 +101,10 @@
            | regex_findall('(?m)^TEACHER_PROXY_TRUSTED_UPSTREAMS=(.+)$') | first | default(''))
           if teacher_enable_reverse_proxy | bool else '') or '127.0.0.1/32' }}
 
+- name: Resolve the backup folder
+  ansible.builtin.set_fact:
+    teacher_backup_dir_effective: "{{ teacher_backup_dir | default('', true) or (teacher_data_dir ~ '/backups') }}"
+
 - name: Template environment file
   ansible.builtin.template:
     src: .env.j2
@@ -164,3 +168,6 @@
       restart ingestion
     chdir: "{{ teacher_stack_dir }}"
   when: teacher_ingest_config_written is changed
+
+- name: Schedule backups
+  ansible.builtin.import_tasks: backup_timer.yml

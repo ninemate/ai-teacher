@@ -104,11 +104,13 @@ The Ansible deploy always includes this overlay (`compose/docker-compose.proxy.y
 | `TEACHER_PROXY_HOST` / `TEACHER_PROXY_BIND` | `teacher_proxy_host` / `teacher_proxy_bind` |
 | `TEACHER_HTTPS_PORT` / `TEACHER_PROXY_HTTP_PORT` | `teacher_https_port` / `teacher_proxy_http_port` |
 | `TEACHER_TLS` | `teacher_tls` (`internal` or `/certs/<cert> /certs/<key>`) |
+| `TEACHER_TLS_DIR` | `teacher_tls_dir` |
+| `TEACHER_HSTS` | `teacher_hsts` |
 
-Three things to know:
+Things to know:
 
 - The deploy rewrites `.env` from its template every time. Edit the variables, not the file on the host; a hand edit is lost at the next deploy.
-- `TEACHER_TLS_DIR` and `TEACHER_HSTS` are not templated, so the defaults apply: certificate files go in `/opt/teacher-agent/certs/` (the `../certs` default, relative to `compose/`; create it yourself, the deploy does not), and HSTS stays `max-age=0`. The deploy does not touch files in `certs/`.
+- Certificate files go in `/opt/teacher-agent/certs/` (the `teacher_tls_dir: ../certs` default, relative to `compose/`; create it yourself, the deploy does not and does not touch files in `certs/`). HSTS stays `max-age=0` until you set `teacher_hsts: max-age=31536000` once real certificates are in place.
 - `teacher_enable_reverse_proxy=true` additionally installs a host-level Caddy (`reverse_proxy_optional` role) that forwards to this container proxy. It listens on 80/443 of the host, while the container proxy defaults to 8443/8088, so the two do not collide unless you move the container proxy to 80/443. `teacher_proxy_host` must equal `teacher_caddy_domain` in this setup; the role checks it.
 
 The step-by-step order is in [first-install.md](first-install.md#4-tls-certificate).

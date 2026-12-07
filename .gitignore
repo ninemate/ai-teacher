@@ -13,7 +13,8 @@ __pycache__/
 .DS_Store
 .data/
 ansible/inventory/prod.ini
-ansible/group_vars/prod.yml
+ansible/inventory/group_vars/prod.yml
+ansible/inventory/group_vars/vault.yml
 ansible/group_vars/vault.yml
 services/**/.cache/
 .scratch/

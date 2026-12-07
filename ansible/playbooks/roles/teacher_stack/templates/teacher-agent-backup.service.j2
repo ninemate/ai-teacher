@@ -1,0 +1,15 @@
+# Managed by Ansible. Creates one timestamped backup of the application state; older ones beyond
+# BACKUP_KEEP_LAST are removed (see .env in the stack directory).
+[Unit]
+Description=Teacher Agent backup
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory={{ teacher_stack_dir }}
+Environment=TEACHER_ENV_FILE={{ teacher_stack_dir }}/.env
+ExecStart=/usr/bin/python3 {{ teacher_stack_dir }}/scripts/backup_restore.py backup
+# Backups hold password hashes and sessions; the script makes them private to this user.
+UMask=0077
+Nice=10
