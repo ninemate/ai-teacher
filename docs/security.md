@@ -127,7 +127,7 @@ flowchart LR
     O[Other services on the private network] -.->|header ignored, own address used| A
 ```
 
-- **API:** reads `X-Forwarded-For` only from peers in `TEACHER_TRUSTED_PROXIES` (host names, addresses or networks). Compose sets it to `proxy`, which the API resolves to the compose proxy's address (looked up again when the proxy restarts). A request from any other peer, such as the ingestion or voice service, is taken at that peer's own address whatever header it sends. Unset, the API trusts no one.
+- **API:** reads `X-Forwarded-For` only from peers in `TEACHER_TRUSTED_PROXIES` (host names, addresses or networks). Compose sets it to `proxy`, and the API looks that name up again every time a request comes from its address, so when the proxy is recreated and its old address goes to another service, that service is not believed even for a moment. A request from any other peer, such as the ingestion or voice service, is taken at that peer's own address whatever header it sends. Unset, the API trusts no one.
 - **Compose proxy:** believes an incoming `X-Forwarded-For` only from `TEACHER_PROXY_TRUSTED_UPSTREAMS` (default: only itself, which means no one in front), reads it from the right (`trusted_proxies_strict`), and sends the API exactly one address, the client it worked out.
 - **Host proxy:** the optional host-level Caddy from the Ansible deploy (`teacher_enable_reverse_proxy`) trusts nobody in front of it, so it replaces whatever a client sent. The deploy sets `TEACHER_PROXY_TRUSTED_UPSTREAMS` to the one address the host proxy reaches the compose proxy from, the edge network's gateway, and recreates the compose proxy when that changes. In that setup `teacher_proxy_host` must equal `teacher_caddy_domain`; the deploy checks it.
 

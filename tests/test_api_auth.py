@@ -383,19 +383,60 @@ def test_forwarded_client_address_is_believed_only_from_the_proxy(api_main, clie
 def test_trusted_proxies_resolve_names_and_follow_a_restarted_proxy():
     import audit
 
-    answers = [{"10.0.0.5"}, {"10.0.0.7"}]
+    current = {"proxy": {"10.0.0.5"}}
     lookups = []
 
     def resolve(host):
         lookups.append(host)
-        return answers[min(len(lookups), len(answers)) - 1]
+        return set(current.get(host, set()))
 
-    trusted = audit.TrustedProxies("proxy, 192.168.50.0/24", resolve=resolve, ttl=60, retry=0)
+    trusted = audit.TrustedProxies("proxy, 192.168.50.0/24", resolve=resolve, retry=3600)
     assert "10.0.0.5" in trusted and "192.168.50.7" in trusted
     assert "10.0.0.9" not in trusted and "not-an-address" not in trusted
-    assert "10.0.0.7" in trusted, "a proxy that came back with a new address is looked up again"
-    assert "10.0.0.5" not in trusted, "and its old address is no longer trusted"
     assert "10.0.0.5" not in audit.TrustedProxies("", resolve=resolve)
+
+    # The proxy is recreated and Docker gives its old address to another service. The very first request from
+    # that address, with the old answer still fresh, is not believed: a match is always looked up again.
+    current["proxy"] = {"10.0.0.7"}
+    assert "10.0.0.5" not in trusted
+    assert "10.0.0.7" in trusted, "the proxy's new address is trusted"
+    current["proxy"] = set()  # proxy stopped
+    assert "10.0.0.7" not in trusted
+
+    # Peers that were not the proxy a moment ago cost no lookup until the retry interval has passed.
+    before = len(lookups)
+    assert "10.0.0.9" not in trusted and "10.0.0.9" not in trusted
+    assert len(lookups) == before
+
+
+def test_trusted_proxies_find_a_restarted_proxy_after_the_retry_interval():
+    import audit
+
+    current = {"proxy": {"10.0.0.5"}}
+    trusted = audit.TrustedProxies("proxy", resolve=lambda host: set(current[host]), retry=0)
+    assert "10.0.0.5" in trusted
+    current["proxy"] = {"10.0.0.7"}
+    assert "10.0.0.7" in trusted
+
+
+def test_session_check_looks_up_the_client_address_only_for_an_ended_session(api_main, client, monkeypatch):
+    import audit
+
+    assert login(client).status_code == 303
+    calls = []
+    real = audit.client_ip
+    monkeypatch.setattr(audit, "client_ip", lambda request: calls.append(1) or real(request))
+    assert client.get("/workspaces").status_code == 200
+    assert calls == [], "a valid session is served without resolving anything"
+
+    from sqlalchemy import update
+    from teacher_common.db import session_scope
+    from teacher_common.models import AuthSession
+
+    with session_scope() as db:
+        db.execute(update(AuthSession).values(expires_at=0))
+    assert client.get("/workspaces").status_code == 401
+    assert calls == [1], "the expired session's audit entry gets the client address"
 
 
 def test_client_ip_reads_the_forwarded_address_only_from_a_trusted_peer(monkeypatch):

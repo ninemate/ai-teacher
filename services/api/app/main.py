@@ -141,7 +141,8 @@ async def require_session(request: Request, call_next):
         return JSONResponse({"detail": "A kérés másik oldalról érkezett."}, status_code=403)
     if settings.auth_enabled and not _is_public(_route_path(request)):
         token = request.cookies.get(auth.SESSION_COOKIE)
-        session = await run_in_threadpool(auth.load_session, token, auth_users, auth_admins, audit.client_ip(request))
+        session = await run_in_threadpool(auth.load_session, token, auth_users, auth_admins,
+                                          lambda: audit.client_ip(request))
         if session is None:
             if request.method == "GET" and "text/html" in request.headers.get("accept", ""):
                 target = _route_path(request) + (f"?{request.url.query}" if request.url.query else "")

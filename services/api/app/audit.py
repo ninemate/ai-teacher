@@ -60,14 +60,13 @@ def first_in_window(key: str, seconds: int = 60) -> bool:
 
 
 class TrustedProxies:
-    """Peers whose ``X-Forwarded-For`` is believed: host names (resolved and cached), addresses or networks.
+    """Peers whose ``X-Forwarded-For`` is believed: host names (resolved on use), addresses or networks.
 
     Only the compose proxy is listed (``TEACHER_TRUSTED_PROXIES=proxy``): any other peer on the private network,
     such as the ingestion or voice service, is taken at its own address whatever header it sends.
     """
 
-    def __init__(self, spec: str, resolve: Callable[[str], set[str]] | None = None,
-                 ttl: float = 60.0, retry: float = 5.0) -> None:
+    def __init__(self, spec: str, resolve: Callable[[str], set[str]] | None = None, retry: float = 5.0) -> None:
         self.networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = []
         self.hosts: list[str] = []
         for item in (part.strip() for part in spec.replace(";", ",").split(",")):
@@ -78,21 +77,18 @@ class TrustedProxies:
             except ValueError:
                 self.hosts.append(item)
         self._resolve = resolve or _resolve
-        self._ttl, self._retry = ttl, retry
+        self._retry = retry
         self._resolved: set[str] = set()
         self._resolved_at = float("-inf")
         self._lock = threading.Lock()
 
-    def _host_addresses(self, refresh: bool) -> set[str]:
-        now = time.monotonic()
+    def _lookup(self) -> set[str]:
+        addresses: set[str] = set()
+        for host in self.hosts:
+            addresses |= self._resolve(host)
         with self._lock:
-            age = now - self._resolved_at
-            if age >= self._ttl or (refresh and age >= self._retry):
-                addresses: set[str] = set()
-                for host in self.hosts:
-                    addresses |= self._resolve(host)
-                self._resolved, self._resolved_at = addresses, now
-            return self._resolved
+            self._resolved, self._resolved_at = addresses, time.monotonic()
+        return addresses
 
     def __contains__(self, address: str) -> bool:
         try:
@@ -103,8 +99,16 @@ class TrustedProxies:
             return True
         if not self.hosts:
             return False
-        # A proxy that restarted may have a new address: look again (at most every few seconds) before refusing.
-        return address in self._host_addresses(False) or address in self._host_addresses(True)
+        with self._lock:
+            known = address in self._resolved
+            stale = time.monotonic() - self._resolved_at >= self._retry
+        # A name is trusted only for the address it has now: when the proxy is recreated, Docker may give its old
+        # address to another service, so a match is always looked up again. The last answer only spares a lookup
+        # for peers that were not the proxy a moment ago (at most one every few seconds, so a restarted proxy's
+        # new address is found).
+        if known or stale:
+            return address in self._lookup()
+        return False
 
 
 def _resolve(host: str) -> set[str]:
