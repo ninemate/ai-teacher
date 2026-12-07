@@ -167,10 +167,16 @@
       jobs = await api("/meetings/jobs");
     } catch (error) {
       setStatus(error.message, true);
+      // Keep polling while a job was last seen running, so the activity bar cannot stay stuck.
+      if (window.Teacher.activity.has("meetings")) timer = setTimeout(refreshJobs, POLL_MS * 2);
       return;
     }
     jobsEl.replaceChildren(...(jobs.length ? jobs.map(renderJob) : [el("li", { class: "empty" }, "Még nincs felvétel.")]));
-    if (jobs.some((job) => ACTIVE.has(job.status))) timer = setTimeout(refreshJobs, POLL_MS);
+    const running = jobs.filter((job) => ACTIVE.has(job.status)).length;
+    if (running) timer = setTimeout(refreshJobs, POLL_MS);
+    // The processing runs in the background: keep it visible and one tap away from every mode.
+    window.Teacher.activity.set("meetings", running
+      ? { label: window.Teacher.t("activity.meetings", { n: running }), href: "#/meetings/mt-jobs" } : null);
     const open = jobs.find((job) => job.id === openJobId);
     if (openJobId && !open) closeResult();
   }

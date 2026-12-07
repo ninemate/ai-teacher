@@ -1,12 +1,10 @@
 .speech [hidden] { display: none !important; }
 .speech { overflow-wrap: anywhere; }
-.speech h2 { margin-top: 0; }
 .speech fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .sp-modes, .sp-grid, .sp-actions { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 12rem), 1fr)); gap: .75rem; }
 .sp-modes { margin-bottom: 1.25rem; }
-.sp-modes [aria-pressed=true] { background: var(--accent-strong); color: white; }
+.sp-modes [aria-pressed=true] { background: var(--accent); color: white; }
 .sp-grid select { margin: .35rem 0 0; }
-.speech summary { cursor: pointer; font-weight: bold; padding: .7rem 0; }
 .speech audio { width: 100%; }
 .speech dl { display: grid; grid-template-columns: 1fr auto; gap: .4rem 1rem; padding: 1rem; background: #f0eee5; border-radius: .7rem; }
 .speech dd { font-variant-numeric: tabular-nums; margin: 0; }

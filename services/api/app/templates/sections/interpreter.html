@@ -8,6 +8,10 @@
     A hangszolgáltatás nem érhető el: beszéd helyett gépelhetsz, a felolvasás nem működik.
   </p>
 
+  <p id="ip-load-error" class="notice warning" role="alert" hidden>
+    <span id="ip-load-error-text"></span> <button id="ip-retry" type="button" class="secondary"></button>
+  </p>
+
   <div class="ip-modes" role="radiogroup" aria-label="Mód" id="ip-modes"></div>
   <details class="ip-glossary" id="ip-glossary-box">
     <summary>Szószedet (Pontos módhoz)</summary>
@@ -23,7 +27,7 @@
       <span class="ip-flag">EN</span> English
     </button>
     <button id="ip-talk-auto" type="button" class="ip-talk-button secondary" data-side="auto" aria-pressed="false">
-      Auto
+      Automatikus
     </button>
   </div>
   <p id="ip-status" class="voice-status" role="status"></p>
@@ -43,7 +47,7 @@
     <label for="ip-title" class="ip-sr">Munkamenet neve</label>
     <input id="ip-title" type="text" maxlength="200" placeholder="Munkamenet neve" />
     <div class="ip-actions">
-      <button id="ip-save" type="button">Mentés</button>
+      <button id="ip-save" type="button" class="primary">Mentés</button>
       <button id="ip-new" type="button" class="secondary">Új</button>
       <button id="ip-export" type="button" class="secondary" disabled>Exportálás</button>
       <button id="ip-delete" type="button" class="secondary" disabled>Törlés</button>

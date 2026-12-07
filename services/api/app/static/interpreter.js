@@ -153,6 +153,10 @@
     // Moving between sessions while a recording, an utterance or a save is pending would mix transcripts.
     const locked = busy || starting || saving || Boolean(recorder);
     ["ip-new", "ip-saved", "ip-save"].forEach((id) => ($(id).disabled = locked));
+    if (window.Teacher) {
+      const key = recorder ? "activity.interpreter.recording" : busy ? "activity.interpreter.busy" : null;
+      window.Teacher.activity.set("interpreter", key ? { label: window.Teacher.t(key), href: "#/interpreter" } : null);
+    }
     $("ip-export").disabled = !sessionId || locked;
     $("ip-delete").disabled = !sessionId || locked;
   }
@@ -389,11 +393,26 @@
 
   // --- Setup --------------------------------------------------------------------
 
+  let failed = [];
+  $("ip-retry").addEventListener("click", () => {
+    $("ip-load-error").hidden = true;
+    failed.forEach((node) => { node.disabled = false; });
+    failed = [];
+    init();
+  });
+
   async function init() {
     try {
       config = await api("/interpreter/config");
     } catch {
-      root.hidden = true;
+      // Say so instead of hiding the section: an empty screen looks like a bug.
+      const notice = $("ip-load-error");
+      $("ip-load-error-text").textContent = window.Teacher.t("state.error");
+      $("ip-retry").textContent = window.Teacher.t("state.retry");
+      notice.hidden = false;
+      failed = [...document.querySelectorAll("#interpreter button, #interpreter input, #interpreter select")]
+        .filter((node) => node.id !== "ip-retry" && !node.disabled);
+      failed.forEach((node) => { node.disabled = true; });
       return;
     }
     try {

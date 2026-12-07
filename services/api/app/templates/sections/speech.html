@@ -1,8 +1,8 @@
 <section class="panel speech" id="speech">
   <h2>Beszédgyakorlás</h2>
   <div class="sp-modes" role="group" aria-label="Gyakorlat">
-    <button type="button" data-mode="talks" aria-pressed="true">Smart Talk</button>
-    <button type="button" data-mode="takes" aria-pressed="false">Elevator Speech</button>
+    <button type="button" class="secondary" data-mode="talks" aria-pressed="true">Smart Talk</button>
+    <button type="button" class="secondary" data-mode="takes" aria-pressed="false">Elevator Speech</button>
   </div>
   <fieldset id="sp-controls" disabled>
     <div class="sp-grid">
@@ -23,9 +23,9 @@
         <button id="sp-record" class="secondary">Mikrofon indítása</button>
         <label>Vagy válassz hangfájlt<input type="file" id="sp-file" accept="audio/*"></label>
         <output id="sp-clock"></output>
-        <button id="sp-clear" hidden>Felvétel elvetése</button>
+        <button id="sp-clear" class="secondary" hidden>Felvétel elvetése</button>
       </div>
-      <div class="sp-actions"><button id="sp-send" class="primary">Válasz küldése</button><button id="sp-finish">Beszélgetés értékelése</button></div>
+      <div class="sp-actions"><button id="sp-send" class="primary">Válasz küldése</button><button id="sp-finish" class="secondary">Beszélgetés értékelése</button></div>
     </div>
     <button id="sp-retry" class="primary" hidden>Célzott újrapróbálás</button>
     <details id="sp-history"><summary>Korábbi próbák</summary><div id="sp-list"></div></details>

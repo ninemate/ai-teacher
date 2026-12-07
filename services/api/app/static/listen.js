@@ -387,7 +387,7 @@
   function reportActivity() {
     if (!window.Teacher) return;
     window.Teacher.activity.set("listen", doc
-      ? { label: `${playing ? "Hallgatás" : "Hallgatás szünetel"}: ${doc.title}`, href: "#/library/listen" }
+      ? { label: `${window.Teacher.t(playing ? "activity.listen" : "activity.listen.paused")}: ${doc.title}`, href: "#/library/listen" }
       : null);
   }
 
