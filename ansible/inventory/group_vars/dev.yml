@@ -1,5 +1,7 @@
-teacher_proxy_bind: 0.0.0.0
+# The proxy binds the loopback address from all.yml (teacher_proxy_bind: 127.0.0.1). To reach a dev stack from a
+# phone on the LAN, pass `-e teacher_proxy_bind=<interface address>` for that run; do not commit 0.0.0.0 here.
 teacher_compose_overlays:
   - compose/docker-compose.dev.yml
 teacher_auth_users: ""
-
+# A dev machine does not need scheduled backups.
+teacher_backup_timer_enabled: false

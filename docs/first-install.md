@@ -56,9 +56,12 @@ Run:
 nvidia-smi                                   # the driver is yours to install; the playbooks do not
 sudo apt install -y git make python3 python3-venv ansible
 ansible --version
+python3 --version                            # 3.11 or newer at /usr/bin/python3: the scheduled backup needs it
 ansible-galaxy collection install -r ansible/requirements.yml
 df -h /srv /opt                              # room for the data directory
 ```
+
+The deploy installs a nightly backup timer that runs `/usr/bin/python3`, and it checks for 3.11 or newer before installing it. On a host that cannot meet that, set `teacher_backup_timer_enabled: false` in your vars file (step 2) and schedule backups another way ([operations.md](operations.md#scheduled-backups)).
 
 Docker, the Compose plugin and the NVIDIA Container Toolkit are installed by the first deploy (roles `docker` and `nvidia_container_toolkit_optional`). If you install them yourself first, use the same packages the roles expect (`docker-ce` from Docker's apt repository, `nvidia-container-toolkit`), so the roles find them already in place instead of conflicting with another packaging. Details of the GPU side: [model-selection.md](model-selection.md#nvidia-notes).
 
@@ -88,7 +91,13 @@ teacher-host ansible_connection=local                 ; this runbook runs on the
 teacher
 ```
 
-The `prod` group loads `ansible/inventory/group_vars/prod.yml` on top of `all.yml`. Those files are tracked and hold placeholders, so do not put real values into them. Put your values in one vars file outside the repository and pass it with `-e @file` (the `play` helper does):
+The `prod` group loads `ansible/inventory/group_vars/prod.yml` on top of `all.yml` when that file exists. The repository tracks only the placeholder template `prod.example.yml`; copy it if you want host settings kept next to the inventory (the real `prod.yml` is git-ignored, so it cannot be committed by accident):
+
+```bash
+cp ansible/inventory/group_vars/prod.example.yml ansible/inventory/group_vars/prod.yml
+```
+
+Secrets and the values you change most go in one vars file outside the repository, passed with `-e @file` (the `play` helper does):
 
 ```yaml
 # ~/teacher-vars.yml  (encrypted in step 3)
@@ -104,7 +113,7 @@ teacher_enable_voice: false           # true adds the voice overlay (docs/voice-
 # teacher_data_dir: /srv/teacher-agent
 ```
 
-Production inherits `teacher_proxy_bind: 127.0.0.1` from `all.yml`, which phones cannot reach, so set it as above ([security.md](security.md#exposure-rules) asks for the VPN interface, not every interface; `dev.yml` and `selfhosted.yml` bind `0.0.0.0`). A VPN interface that is not up at boot makes the proxy container fail to start; bring the VPN up first, or bind `0.0.0.0` behind a host firewall that only lets the VPN reach the HTTPS port). GPU placement across several cards, a second Ollama instance and Whisper on the GPU are explained in [model-selection.md](model-selection.md#per-service-gpu-placement); the variable list is in `ansible/inventory/group_vars/all.yml`.
+Every inventory inherits `teacher_proxy_bind: 127.0.0.1` from `all.yml`, which phones cannot reach, so set it as above ([security.md](security.md#exposure-rules) asks for the VPN interface, not every interface). A VPN interface that is not up at boot makes the proxy container fail to start; bring the VPN up first, or bind `0.0.0.0` behind a host firewall that only lets the VPN reach the HTTPS port). GPU placement across several cards, a second Ollama instance and Whisper on the GPU are explained in [model-selection.md](model-selection.md#per-service-gpu-placement); the variable list is in `ansible/inventory/group_vars/all.yml`.
 
 Run:
 
@@ -179,7 +188,7 @@ teacher_proxy_host: teacher.example.internal    # a name in the certificate
 teacher_tls: "/certs/fullchain.pem /certs/privkey.pem"
 ```
 
-The deploy does not touch `certs/`. It also does not template `TEACHER_HSTS`, so HSTS stays off (`max-age=0`) on a deployed host. Renewal is yours: replace the files and run `docker compose --env-file .env -f compose/docker-compose.yml -f compose/docker-compose.proxy.yml restart proxy` in `/opt/teacher-agent`.
+The deploy does not touch `certs/`. HSTS stays off (`teacher_hsts: max-age=0`, the default) until real certificates work; then add `teacher_hsts: max-age=31536000` to the vars file. If the certificates are not in `/opt/teacher-agent/certs`, set `teacher_tls_dir` to their folder. Renewal is yours: replace the files and run `docker compose --env-file .env -f compose/docker-compose.yml -f compose/docker-compose.proxy.yml restart proxy` in `/opt/teacher-agent`.
 
 Success (checked in step 7 and 10): the proxy container is healthy and the browser shows a clean padlock.
 
@@ -372,7 +381,7 @@ Then rehearse a real restore once, with real data:
    ```
 3. Sign in again (all sessions are cleared) and check that the second change is gone and the first is there. To undo the restore, repeat step 2 with the printed undo folder.
 
-Copy backups off the host (the default folder is on the same disk as the data) to storage outside the library share. The repository has no backup timer: schedule `make backup` yourself, for example a root cron entry `15 3 * * * cd /opt/teacher-agent && python3 scripts/backup_restore.py backup`. To write backups elsewhere, run with `sudo env TEACHER_BACKUP_DIR=/path make ...` (the folder must be outside the library).
+Copy backups off the host (the default folder is on the same disk as the data) to storage outside the library share. The deploy installs a systemd timer that runs the backup every night (`systemctl list-timers teacher-agent-backup.timer`; schedule, retention and switching it off are in [operations.md](operations.md#scheduled-backups)). To write backups elsewhere, run with `sudo env TEACHER_BACKUP_DIR=/path make ...` (the folder must be outside the library).
 
 Success: `Backup created:` with a timestamped directory (mode `0700`, a `manifest.json`), the trial prints a pass, and the rehearsal restores the earlier state.
 
@@ -401,7 +410,7 @@ The `deploy` job in `.github/workflows/ci.yml` runs only by hand: `workflow_disp
 1. **A runner on the target host.** Register a self-hosted runner for the repository (Settings → Actions → Runners → New self-hosted runner) with the default labels `self-hosted`, `linux`, `x64`, install it as a service, and keep it online. Ansible runs on the same host it deploys to (`ansible/inventory/selfhosted.ini`, local connection).
 2. **Tools and rights on that host.** `ansible-playbook` and `ansible-galaxy` on the runner's `PATH`, `python3`, and passwordless `sudo` for the runner user (the playbooks use `become`). The NVIDIA driver is installed.
 3. **The secret** `TEACHER_AUTH_USERS` in the repository's Actions secrets (`username:argon2-hash` entries separated by `;`). Without it the app starts but nobody can log in.
-4. **Host settings in `ansible/inventory/group_vars/selfhosted.yml`**, because that file is all the job reads besides the secret: data directory, GPU switches and placement, proxy host and bind, and `teacher_share_enabled` (it is off there until the share is wired). The job passes no vault values: the admin names (`teacher_auth_admins`), the NAS credentials and `teacher_ingest_config` cannot be given to it today except as plain, non-secret values in that file, and share credentials not at all.
+4. **Host settings in `ansible/inventory/group_vars/selfhosted.yml`**, because that file is all the job reads besides the secret: data directory, GPU switches and placement, proxy host and bind (loopback until you set `teacher_proxy_bind` there), and `teacher_share_enabled` (it is off there until the share is wired). The job passes no vault values: the admin names (`teacher_auth_admins`), the NAS credentials and `teacher_ingest_config` cannot be given to it today except as plain, non-secret values in that file, and share credentials not at all.
 5. **Install by hand first (steps 1 to 12).** The job deploys but does not pull models, and its healthcheck step needs `busybox:1.36` on the host, which step 8 provides; on a host that never had it the step retries for ten minutes and fails. After the first install, CI deploys are updates.
 6. **Start it:** Actions → CI → Run workflow, branch `main`, tick `deploy` (or `gh workflow run ci.yml --ref main -f deploy=true`).
 

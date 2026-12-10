@@ -1,0 +1,12 @@
+# Managed by Ansible (teacher_backup_oncalendar, teacher_backup_randomized_delay_seconds).
+[Unit]
+Description=Schedule the Teacher Agent backup
+
+[Timer]
+OnCalendar={{ teacher_backup_oncalendar }}
+RandomizedDelaySec={{ teacher_backup_randomized_delay_seconds }}
+# Run a missed backup at the next boot.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import hashlib
 import http.client
 import json
@@ -679,6 +681,18 @@ def latest_backup(destination: Path) -> Path:
     return max(backups, key=lambda item: item.name)
 
 
+@contextlib.contextmanager
+def exclusive_lock(settings: Settings):
+    """One backup or restore at a time, so a scheduled backup cannot prune files a restore is reading."""
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    with open(settings.data_dir / ".backup.lock", "a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("backup", "restore"))
@@ -691,13 +705,16 @@ def main() -> int:
     try:
         settings = Settings(args.env_file, args)
         if args.action == "backup":
-            path = create_backup(settings)
+            with exclusive_lock(settings):
+                path = create_backup(settings)
             print(f"Backup created: {path}")
         else:
-            folder = args.backup or latest_backup(settings.destination)
-            if not folder.is_absolute():
-                folder = settings.destination / folder
-            restored, rollback = restore_backup(settings, folder.resolve(), confirm=args.confirm_live_data)
+            with exclusive_lock(settings):
+                # Chosen under the lock, so a scheduled backup cannot prune the selected folder meanwhile.
+                folder = args.backup or latest_backup(settings.destination)
+                if not folder.is_absolute():
+                    folder = settings.destination / folder
+                restored, rollback = restore_backup(settings, folder.resolve(), confirm=args.confirm_live_data)
             print(f"Restored: {restored}")
             if rollback:
                 print(f"Undo point: {rollback}")

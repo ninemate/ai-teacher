@@ -1,0 +1,53 @@
+# Scheduled backups: a systemd timer runs scripts/backup_restore.py (docs/operations.md, "Backups"). The folder
+# and the retention come from the stack's .env (TEACHER_BACKUP_DIR, BACKUP_KEEP_LAST), written above.
+- name: Check that the host's python3 can run the backup script (3.11 or newer)
+  ansible.builtin.command:
+    argv: [/usr/bin/python3, -c, "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)"]
+  changed_when: false
+  when: teacher_backup_timer_enabled | bool
+
+- name: Install the backup service and timer
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop:
+    - teacher-agent-backup.service
+    - teacher-agent-backup.timer
+  register: teacher_backup_units
+  when: teacher_backup_timer_enabled | bool
+
+- name: Enable the backup timer
+  ansible.builtin.systemd_service:
+    name: teacher-agent-backup.timer
+    state: started
+    enabled: true
+    daemon_reload: "{{ teacher_backup_units is changed }}"
+  when: teacher_backup_timer_enabled | bool
+
+- name: Look for a backup timer from an earlier deploy
+  ansible.builtin.stat:
+    path: /etc/systemd/system/teacher-agent-backup.timer
+  register: teacher_backup_timer_file
+  when: not (teacher_backup_timer_enabled | bool)
+
+- name: Stop and remove the backup timer
+  when:
+    - not (teacher_backup_timer_enabled | bool)
+    - teacher_backup_timer_file.stat.exists
+  block:
+    - name: Disable the backup timer
+      ansible.builtin.systemd_service:
+        name: teacher-agent-backup.timer
+        state: stopped
+        enabled: false
+    - name: Remove the backup units
+      ansible.builtin.file:
+        path: "/etc/systemd/system/{{ item }}"
+        state: absent
+      loop:
+        - teacher-agent-backup.timer
+        - teacher-agent-backup.service
+    - name: Reload systemd
+      ansible.builtin.systemd_service:
+        daemon_reload: true

@@ -60,6 +60,20 @@ Stop the API and ingestion writers while leaving Qdrant running (`docker compose
 
 Restored `auth_sessions` are cleared, so all devices must sign in again. The undo backup is a normal timestamped backup and counts toward keep-last-N retention; copy it to protected storage if it must be kept longer. Start the writers again after restoring: `docker compose --env-file .env -f compose/docker-compose.yml start api ingestion` from the stack directory (on a dev stack `make dev-up` does the same). Restoring config does not restore secrets from `.env` or Vault; review those separately before starting services.
 
+### Scheduled backups
+
+The Ansible deploy installs `teacher-agent-backup.service` and `teacher-agent-backup.timer` in systemd. The timer runs `scripts/backup_restore.py backup` from the stack directory with its `.env`, so the folder and the retention are the `TEACHER_BACKUP_DIR` and `BACKUP_KEEP_LAST` the deploy wrote. `Persistent=true` makes a backup missed while the host was off run at the next boot. Variables (`group_vars/all.yml`, or your vars file):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `teacher_backup_timer_enabled` | `true` | `false` installs no timer, and removes one an earlier deploy installed. Still run `make backup` by hand when it is off. |
+| `teacher_backup_oncalendar` | `*-*-* 03:15:00` | Schedule in systemd `OnCalendar` syntax, host-local time. `systemd-analyze calendar '<expression>'` shows when it fires. |
+| `teacher_backup_randomized_delay_seconds` | `300` | Random delay added to each run. |
+| `teacher_backup_keep_last` | `7` | Newest timestamped backups kept (minimum 1). |
+| `teacher_backup_dir` | empty | Backup folder; empty means `<teacher_data_dir>/backups`. Must be outside the library share. |
+
+Check it with `systemctl list-timers teacher-agent-backup.timer` (next and last run) and `journalctl -u teacher-agent-backup.service` (the script's output, including `Backup created:` and any error). A scheduled and a manual backup or restore take turns (the script holds a lock in the data folder), so a restore never runs while the timer's backup is writing or pruning, and the other way round. Start one at once with `sudo systemctl start teacher-agent-backup.service`. The default folder is on the same disk as the data, so copy the backups to other protected storage as well.
+
 ### Manually approved model and component updates
 
 1. **Review and approve:** inspect the model or component source and licence, evaluation results, version or digest, dependencies, and the previous `docs/component-inventory.md`. Record the exact approved artifacts and intended rollback point. Do not let an automatic job download or install models or images.
